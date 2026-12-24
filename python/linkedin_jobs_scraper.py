@@ -15,7 +15,7 @@ RUN_INPUT = {
   ],
   "location": "United Kingdom",
   "datePosted": "pastWeek",
-  "includeDetails": true,
+  "includeDetails": True,
   "maxJobsPerSearch": 25
 }
 

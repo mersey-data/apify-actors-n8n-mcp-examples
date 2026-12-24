@@ -14,7 +14,7 @@ RUN_INPUT = {
     "https://baycliffdentalsurgery.co.uk",
     "https://satchellmoransolicitors.com/"
   ],
-  "enrichCompaniesHouse": true
+  "enrichCompaniesHouse": True,
 }
 
 

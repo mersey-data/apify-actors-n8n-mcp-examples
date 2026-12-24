@@ -15,8 +15,8 @@ RUN_INPUT = {
     "adidas",
     "puma"
   ],
-  "includeRecentVideos": true,
-  "includeVideoDetails": true,
+  "includeRecentVideos": True,
+  "includeVideoDetails": True,
   "maxRecentVideos": 10
 }
 
