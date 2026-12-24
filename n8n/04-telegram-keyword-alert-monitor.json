@@ -1,0 +1,550 @@
+{
+  "name": "Telegram keyword alert monitor (mersey-data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Telegram keyword alert monitor\n\nEvery 30 minutes it reads the newest posts of your public Telegram channels with **telegram-channel-scraper**, lets the Actor itself keep only posts matching your keywords (and drop excluded ones), removes posts already alerted, logs matches to Google Sheets and sends each match to Slack and Telegram.\n\n**Setup**\n1. Header Auth credential `Authorization: Bearer <YOUR_APIFY_TOKEN>` on the 3 Apify HTTP nodes.\n2. Slack + Telegram bot credentials (or delete the channel you do not use), Google Sheets credential.\n3. Edit channels, keywords, `keywordMatch` (`word` = whole words, `contains` = partial) and `lookback` in **Config**. Keep lookback longer than the schedule interval so nothing is missed; duplicates are removed anyway.\n\nActor: https://apify.com/mersey-data/telegram-channel-scraper · cost guard `maxTotalChargeUsd=0.25` per run.",
+        "width": 560,
+        "height": 560,
+        "color": 5
+      },
+      "id": "ad2376be-ebec-5cf7-a46b-a973fa1a005b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "4f6969a7-095a-5453-a9e6-510879d4e23a",
+      "name": "Every 30 minutes",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7577038d-e346-5773-a361-e21d19d1c1b9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "466b4dec-25aa-5b98-a633-6aaf1d3b163a",
+              "name": "channels",
+              "value": "cointelegraph, whale_alert_io",
+              "type": "string"
+            },
+            {
+              "id": "c02277d6-43cd-5571-a7be-271d697ed7fa",
+              "name": "keywords",
+              "value": "listing, ETF, hack, exploit",
+              "type": "string"
+            },
+            {
+              "id": "b9a295bd-a7ec-5021-acd4-373463fc0374",
+              "name": "excludeKeywords",
+              "value": "giveaway, airdrop",
+              "type": "string"
+            },
+            {
+              "id": "d58069be-b314-5009-a4a6-7dd999f992c6",
+              "name": "keywordMatch",
+              "value": "word",
+              "type": "string"
+            },
+            {
+              "id": "f55e5842-3fa9-55a5-ac15-b29c7380329a",
+              "name": "lookback",
+              "value": "2 hours",
+              "type": "string"
+            },
+            {
+              "id": "33435e3a-2daf-5c4c-a2bc-76230463a8b9",
+              "name": "maxPostsPerChannel",
+              "value": 50,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "24fb2da2-c33f-5b2c-a8f3-54d029ddc5b6",
+      "name": "Config: channels & keywords",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~telegram-channel-scraper/runs?waitForFinish=60&maxTotalChargeUsd=0.25",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $('Config: channels & keywords').first().json; const split = s => String(s || '').split(/[\\n,]/).map(x => x.trim()).filter(Boolean); return { channels: split(c.channels), mode: 'posts', keywords: split(c.keywords), excludeKeywords: split(c.excludeKeywords), keywordMatch: c.keywordMatch || 'word', dateFrom: c.lookback || '2 hours', maxPostsPerChannel: c.maxPostsPerChannel || 50, includeRowsWithoutData: false }; })()) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "4a91f22f-ae88-54de-a6d1-06f21a4cc664",
+      "name": "Run Telegram posts",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "8aa6ff3f-d7b6-5583-a006-3fd0d2d152bf",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "023bacee-ba77-52d6-ae87-27e9241b469a",
+      "name": "Telegram posts finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "a16e4c90-2670-59bb-ab01-4dd30a307c84",
+      "name": "Wait for Telegram posts",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        160
+      ],
+      "webhookId": "0c93874d-5b34-554b-a513-a7f564c28c28",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Run Telegram posts').first().json.data.id }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "e387c83e-b48a-5b05-a52f-7066bfb0715a",
+      "name": "Check Telegram posts status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1566f9a1-c95f-54b3-adfc-da0e23274509",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ff6f1e23-43a1-5874-aaa4-dba925e23360",
+      "name": "Telegram posts finished now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.data.defaultDatasetId }}/items?clean=true&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "933463cf-953b-5fe5-a19b-b3bcc562e061",
+      "name": "Fetch Telegram posts results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "b894caf4-3ba6-5b2f-a5b1-d3b800eede47",
+      "name": "Telegram posts still running",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        320
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keep new matching posts only (dedupe by channel + postId across runs).\nconst state = $getWorkflowStaticData('global');\nstate.seenPosts = state.seenPosts || {};\nconst cutoff = Date.now() - 14 * 864e5;\nfor (const [k, ts] of Object.entries(state.seenPosts)) if (ts < cutoff) delete state.seenPosts[k];\nconst out = [];\nfor (const item of $input.all()) {\n  const p = item.json || {};\n  if (p.recordType !== 'post' || !p.postId) continue;   // skip notice / channel rows\n  const key = p.channel + '/' + p.postId;\n  if (state.seenPosts[key]) continue;\n  state.seenPosts[key] = Date.now();\n  const text = String(p.text || (p.poll && p.poll.question) || '').replace(/\\s+/g, ' ').trim();\n  out.push({ json: {\n    channel: p.channel,\n    channelTitle: p.channelTitle,\n    channelSubscribers: p.channelSubscribers,\n    postUrl: p.postUrl,\n    publishedAt: p.publishedAt,\n    matchedKeywords: (p.matchedKeywords || []).join(', '),\n    views: p.views,\n    reactionsTotal: p.reactionsTotal,\n    mediaTypes: (p.mediaTypes || []).join(', '),\n    links: (p.links || []).join(' | '),\n    hashtags: (p.hashtags || []).join(', '),\n    textPreview: text.length > 400 ? text.slice(0, 397) + '...' : text,\n    alert: '🔔 ' + (p.channelTitle || p.channel) + ' [' + (p.matchedKeywords || []).join(', ') + ']\\n' + (text.length > 300 ? text.slice(0, 297) + '...' : text) + '\\n' + p.postUrl,\n  } });\n}\nout.sort((a, b) => String(a.json.publishedAt).localeCompare(String(b.json.publishedAt)));\nreturn out;"
+      },
+      "id": "c2f1840f-b3b3-5303-a212-b12a4ad2ba69",
+      "name": "Keep new keyword matches",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Telegram alerts",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "793e0ff1-31d2-5bd7-a06c-6e3e7235dcf4",
+      "name": "Log matches to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2320,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.alert }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "50e36cd5-2d91-5e2b-a8c7-23192402581a",
+      "name": "Send Slack alert",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2540,
+        -100
+      ],
+      "webhookId": "cfb8033a-4130-552d-abc6-193c6130c128",
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "REPLACE_WITH_TELEGRAM_CHAT_ID",
+        "text": "={{ $json.alert }}",
+        "additionalFields": {
+          "appendAttribution": false,
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "b5039eef-1f30-5b46-a235-ab79cd94b0ca",
+      "name": "Send Telegram alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2540,
+        120
+      ],
+      "webhookId": "f91d82cd-f239-5949-a6a2-f200f07e845c",
+      "credentials": {
+        "telegramApi": {
+          "id": "REPLACE_WITH_YOUR_TELEGRAM_BOT_CREDENTIAL_ID",
+          "name": "Telegram bot"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every 30 minutes": {
+      "main": [
+        [
+          {
+            "node": "Config: channels & keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: channels & keywords",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: channels & keywords": {
+      "main": [
+        [
+          {
+            "node": "Run Telegram posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Telegram posts": {
+      "main": [
+        [
+          {
+            "node": "Telegram posts finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram posts finished?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Telegram posts results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for Telegram posts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Telegram posts": {
+      "main": [
+        [
+          {
+            "node": "Check Telegram posts status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Telegram posts status": {
+      "main": [
+        [
+          {
+            "node": "Telegram posts finished now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram posts finished now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Telegram posts results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram posts still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Telegram posts results": {
+      "main": [
+        [
+          {
+            "node": "Keep new keyword matches",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep new keyword matches": {
+      "main": [
+        [
+          {
+            "node": "Log matches to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log matches to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Send Slack alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Send Telegram alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "meta": {},
+  "pinData": {},
+  "tags": []
+}

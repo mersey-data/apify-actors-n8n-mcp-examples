@@ -1,0 +1,907 @@
+{
+  "name": "E-commerce product radar: Google Trends + TikTok (mersey-data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## E-commerce winning-product radar (Google Trends + TikTok)\n\n1. Runs **google-trends-bulk-scraper** for your product keywords (rising / breakout related queries, trend direction).\n2. Builds a TikTok watchlist from your creator list (+ any @handles found in rising queries).\n3. Runs **tiktok-profile-scraper** with recent videos + video details (views, likes, comments, shares, saves).\n4. Scores each keyword: trend direction + recent momentum + breakout queries + TikTok viral ratio (top recent video vs median recent video). Follower snapshots are stored between runs to compute growth.\n5. Writes everything to Google Sheets and posts the top opportunities to Slack.\n\n**Setup:** Header Auth credential `Authorization: Bearer <YOUR_APIFY_TOKEN>` on all Apify HTTP nodes, Google Sheets + Slack credentials, edit **Config**.\n\nActors: https://apify.com/mersey-data/google-trends-bulk-scraper · https://apify.com/mersey-data/tiktok-profile-scraper",
+        "width": 560,
+        "height": 560,
+        "color": 6
+      },
+      "id": "ad2376be-ebec-5cf7-a46b-a973fa1a005b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 6,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "791bec2a-0a77-5bd5-af74-2f80e672239a",
+      "name": "Every day 06:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7577038d-e346-5773-a361-e21d19d1c1b9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f2ec64cd-9112-5a0a-a3c5-547d7ad0f676",
+              "name": "productKeywords",
+              "value": "portable blender, neck fan, shower head filter, led strip lights, posture corrector",
+              "type": "string"
+            },
+            {
+              "id": "2cdb31a0-6729-50af-a43d-ae18a97181df",
+              "name": "geo",
+              "value": "US",
+              "type": "string"
+            },
+            {
+              "id": "8423429b-0031-5b61-a26e-760cf1f7c27f",
+              "name": "timeRange",
+              "value": "today 3-m",
+              "type": "string"
+            },
+            {
+              "id": "cd605fde-fa96-544e-a02f-960994b0be58",
+              "name": "tiktokProfiles",
+              "value": "tiktok, tiktokshop",
+              "type": "string"
+            },
+            {
+              "id": "15042c00-b983-5c43-a9eb-9cd3f5682ef8",
+              "name": "minVelocityRatio",
+              "value": 1.5,
+              "type": "number"
+            },
+            {
+              "id": "8499f52c-c5a8-5bca-a6cb-a9d5d50dd3a7",
+              "name": "maxTikTokProfiles",
+              "value": 25,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "c090e8e7-6530-58ec-ae61-19d775f7bfa5",
+      "name": "Config: product keywords & creator watchlist",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~google-trends-bulk-scraper/runs?waitForFinish=60&maxTotalChargeUsd=0.2",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ searchTerms: $('Config: product keywords & creator watchlist').first().json.productKeywords.split(',').map(s => s.trim()).filter(Boolean), geos: [$('Config: product keywords & creator watchlist').first().json.geo], timeRange: $('Config: product keywords & creator watchlist').first().json.timeRange, includeRelatedQueries: true, includeRegions: false, includeRowsWithoutData: false }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "2a4a3ab9-b2b6-53e3-a321-45b9e3c2a631",
+      "name": "Run Google Trends",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "6dacd10a-34a1-50d3-a08c-5f33b7515c26",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b58cf039-209c-5e82-a26f-88293a9f0376",
+      "name": "Google Trends finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "fbeaa7a7-599a-5c5a-a949-98ced5120a06",
+      "name": "Wait for Google Trends",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        160
+      ],
+      "webhookId": "4a8db240-a379-5465-af93-32b2969ede03",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Run Google Trends').first().json.data.id }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "f4a113cd-a7db-508f-a136-72a706f94574",
+      "name": "Check Google Trends status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2da78fb8-ff0c-5344-ae58-58e560f8c66b",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c109e572-86d4-5237-a51a-92d2a40d4dcc",
+      "name": "Google Trends finished now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.data.defaultDatasetId }}/items?clean=true&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "1a4269b4-9ad8-5464-ad1e-b733e1a26c9f",
+      "name": "Fetch Google Trends results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "c52e16ce-4c6d-5dc3-a890-fac775bffeb6",
+      "name": "Google Trends still running",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        320
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keep Google Trends reports and build the TikTok watchlist:\n// configured profiles + TikTok @handles that appear in breakout / rising queries.\nconst cfg = $('Config: product keywords & creator watchlist').first().json;\nconst reports = $input.all().map(i => i.json).filter(r => r && r.status === 'ok');\nconst breakouts = [];\nfor (const r of reports) {\n  for (const q of (r.relatedQueriesRising || [])) {\n    breakouts.push({ seed: r.searchTerm, geo: r.geo, query: q.query, growth: q.formattedValue, isBreakout: !!q.isBreakout });\n  }\n}\nconst profiles = new Set(String(cfg.tiktokProfiles || '').split(',').map(s => s.trim().replace(/^@/, '')).filter(Boolean));\nfor (const b of breakouts) {\n  const m = String(b.query).match(/@([a-z0-9._]{2,24})/i) || String(b.query).match(/tiktok\\.com\\/@([a-z0-9._]{2,24})/i);\n  if (m) profiles.add(m[1].toLowerCase());\n}\nconst list = [...profiles].slice(0, cfg.maxTikTokProfiles || 25);\nreturn [{ json: { reports, breakouts, tiktokProfiles: list, trendsReports: reports.length } }];"
+      },
+      "id": "5e2cd8cb-449d-5c09-a57e-9bd98fe23d2d",
+      "name": "Collect breakout queries & creator candidates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1860,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c301023e-805a-5911-a262-a1f0facc0ad8",
+              "leftValue": "={{ $json.tiktokProfiles.length > 0 }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "df9f3530-4468-5ed7-ab0b-1b40cdf81900",
+      "name": "Any TikTok profiles to check?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2080,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~tiktok-profile-scraper/runs?waitForFinish=60&maxTotalChargeUsd=0.3",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ profiles: $json.tiktokProfiles, includeRecentVideos: true, includeVideoDetails: true, maxRecentVideos: 10, includeRowsWithoutData: false }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "65c7b90e-4aa2-5d1a-a64c-a103f253c285",
+      "name": "Run TikTok profiles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2300,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "feba1933-d5f7-5007-acd3-2ff5e090f9a7",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "77f40d6b-f1c9-5deb-ad0e-bb84049ead20",
+      "name": "TikTok profiles finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2520,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "51a4a18a-92e5-537f-a364-9e4881266b3e",
+      "name": "Wait for TikTok profiles",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        2740,
+        160
+      ],
+      "webhookId": "61bef3a9-325e-5dda-a213-33d23e5a539a",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Run TikTok profiles').first().json.data.id }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "e917d423-f15e-5594-abab-83067f158898",
+      "name": "Check TikTok profiles status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2960,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "513152d9-6661-5fa1-a42d-428f776a5156",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e3811564-5fce-51aa-ae0f-47b774710964",
+      "name": "TikTok profiles finished now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3180,
+        160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.data.defaultDatasetId }}/items?clean=true&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "cd1972f3-799a-58b0-a6ad-ed0fab5433b2",
+      "name": "Fetch TikTok profiles results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3400,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "d6fa326a-92ae-5b35-af16-308e7eee85d3",
+      "name": "TikTok profiles still running",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3400,
+        320
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Combine Google Trends momentum with TikTok creator velocity into one radar.\nconst cfg = $('Config: product keywords & creator watchlist').first().json;\nconst disc = $('Collect breakout queries & creator candidates').first().json;\nconst reports = disc.reports || [];\nconst breakouts = disc.breakouts || [];\nlet profiles = [];\ntry { profiles = $('Fetch TikTok profiles results').all().map(i => i.json).filter(p => p && p.recordType === 'profile'); } catch (e) { profiles = []; }\n\nconst state = $getWorkflowStaticData('global');\nstate.snapshots = state.snapshots || {};   // username -> [{ at, followers, recentAvgViews }]\nconst now = Date.now();\nconst out = [];\n\n// 1) TikTok velocity per creator\nconst creatorVelocity = [];\nfor (const p of profiles) {\n  const hist = (state.snapshots[p.username] || []).filter(s => now - s.at < 30 * 864e5);\n  const prev = hist.length ? hist[hist.length - 1] : null;\n  const followerGrowthPct = prev && prev.followers ? +(((p.followers - prev.followers) / prev.followers) * 100).toFixed(2) : null;\n  const videos = (p.recentVideos || []).filter(v => v && typeof v.views === 'number');\n  const median = arr => { const a = [...arr].sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : 0; };\n  const medViews = median(videos.map(v => v.views));\n  // viral ratio: best recent video vs the median recent video\n  const top = videos.slice().sort((a, b) => b.views - a.views)[0];\n  const viralRatio = top && medViews ? +(top.views / medViews).toFixed(2) : null;\n  hist.push({ at: now, followers: p.followers, recentAvgViews: p.recentAvgViews });\n  state.snapshots[p.username] = hist;\n  creatorVelocity.push({ username: p.username, profileUrl: p.profileUrl, followers: p.followers, followerGrowthPct,\n    recentAvgViews: p.recentAvgViews ?? null, recentEngagementRatePct: p.recentEngagementRatePct ?? null,\n    tiktokShopSeller: p.tiktokShopSeller, viralRatio, topVideoUrl: top ? top.url : null, topVideoViews: top ? top.views : null,\n    topVideoHashtags: top && top.hashtags ? top.hashtags.join(', ') : '', bioLink: p.bioLink || '' });\n}\n\n// 2) Product keyword momentum from Google Trends\nfor (const r of reports) {\n  const series = (r.interestOverTime || []).filter(pt => !pt.isPartial).map(pt => pt.value);\n  const recent = series.slice(-2), base = series.slice(-10, -2);\n  const avg = a => a.length ? a.reduce((s, v) => s + v, 0) / a.length : 0;\n  const momentum = avg(base) ? +(avg(recent) / avg(base)).toFixed(2) : null;\n  const rising = breakouts.filter(b => b.seed === r.searchTerm);\n  const breakoutCount = rising.filter(b => b.isBreakout).length;\n  // creators whose top video mentions the keyword (description/hashtags are matched on the query text)\n  const kw = String(r.searchTerm).toLowerCase();\n  const matchingCreators = creatorVelocity.filter(c => (c.topVideoHashtags + ' ' + c.username).toLowerCase().includes(kw.replace(/\\s+/g, '')));\n  const bestViral = Math.max(0, ...matchingCreators.map(c => c.viralRatio || 0), ...creatorVelocity.map(c => (c.viralRatio || 0) >= (cfg.minVelocityRatio || 1.5) ? c.viralRatio : 0));\n  let score = 0;\n  if (r.trendDirection === 'rising') score += 30; else if (r.trendDirection === 'stable') score += 10;\n  if (momentum && momentum >= 1.2) score += 20;\n  score += Math.min(25, breakoutCount * 8 + rising.length * 2);\n  if (bestViral >= (cfg.minVelocityRatio || 1.5)) score += 25;\n  out.push({ json: {\n    type: 'product_keyword',\n    keyword: r.searchTerm,\n    geo: r.geo,\n    trendDirection: r.trendDirection,\n    trendChangePct: r.trendChangePct,\n    latestInterest: r.latestInterest,\n    averageInterest: r.averageInterest,\n    recentMomentumRatio: momentum,\n    breakoutQueries: rising.filter(b => b.isBreakout).map(b => b.query).slice(0, 8).join(' | '),\n    risingQueries: rising.map(b => b.query + ' (' + b.growth + ')').slice(0, 8).join(' | '),\n    tiktokViralRatio: bestViral || null,\n    opportunityScore: Math.min(100, score),\n    googleTrendsUrl: r.googleTrendsUrl,\n    checkedAt: new Date().toISOString(),\n  } });\n}\nfor (const c of creatorVelocity) {\n  out.push({ json: { type: 'tiktok_creator', keyword: '@' + c.username, geo: '', trendDirection: '', trendChangePct: c.followerGrowthPct,\n    latestInterest: c.followers, averageInterest: c.recentAvgViews, recentMomentumRatio: c.viralRatio, breakoutQueries: c.topVideoUrl || '',\n    risingQueries: c.topVideoHashtags, tiktokViralRatio: c.viralRatio, opportunityScore: Math.min(100, Math.round((c.viralRatio || 0) * 20 + (c.recentEngagementRatePct || 0))),\n    googleTrendsUrl: c.profileUrl, checkedAt: new Date().toISOString() } });\n}\nout.sort((a, b) => b.json.opportunityScore - a.json.opportunityScore);\nreturn out;"
+      },
+      "id": "3584234b-89d7-5b69-ae9a-b9bff6d7a952",
+      "name": "Score product opportunities (trends x TikTok velocity)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3940,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Product radar",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "433bf904-bc15-577d-ac05-37f4ce5df32a",
+      "name": "Log radar to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        4160,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Score product opportunities (trends x TikTok velocity)').all().map(i => i.json);\nconst kw = rows.filter(r => r.type === 'product_keyword').slice(0, 10);\nconst cr = rows.filter(r => r.type === 'tiktok_creator').slice(0, 5);\nconst a = kw.map((r, i) => (i + 1) + '. *' + r.keyword + '* (' + r.geo + ') — score ' + r.opportunityScore + ', trend ' + r.trendDirection + ' (' + r.trendChangePct + '%), momentum x' + r.recentMomentumRatio + (r.breakoutQueries ? '\\n    breakout: ' + r.breakoutQueries : ''));\nconst b = cr.map(r => '• ' + r.keyword + ' — ' + r.latestInterest + ' followers, viral ratio x' + r.tiktokViralRatio + (r.breakoutQueries ? ' · ' + r.breakoutQueries : ''));\nreturn [{ json: { text: ':chart_with_upwards_trend: *E-commerce product radar*\\n' + (a.join('\\n') || 'No keyword reports') + (b.length ? '\\n\\n*TikTok creators watched*\\n' + b.join('\\n') : '') } }];"
+      },
+      "id": "9b4dae02-0932-5c39-aa7f-5402596dc0ac",
+      "name": "Build Slack radar digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4380,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "57a96b9c-10f5-5eee-aa07-03bc48cbbf80",
+      "name": "Post radar digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        4600,
+        0
+      ],
+      "webhookId": "9b17131e-5b87-5a0b-a8b6-f10a770b55b4",
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "12516065-0058-5344-a69d-2f1f3234b13a",
+      "name": "No TikTok profiles configured",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2300,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Every day 06:00": {
+      "main": [
+        [
+          {
+            "node": "Config: product keywords & creator watchlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: product keywords & creator watchlist",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: product keywords & creator watchlist": {
+      "main": [
+        [
+          {
+            "node": "Run Google Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Google Trends": {
+      "main": [
+        [
+          {
+            "node": "Google Trends finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends finished?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Google Trends results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for Google Trends",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for Google Trends": {
+      "main": [
+        [
+          {
+            "node": "Check Google Trends status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Google Trends status": {
+      "main": [
+        [
+          {
+            "node": "Google Trends finished now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Trends finished now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Google Trends results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Google Trends still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Google Trends results": {
+      "main": [
+        [
+          {
+            "node": "Collect breakout queries & creator candidates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Collect breakout queries & creator candidates": {
+      "main": [
+        [
+          {
+            "node": "Any TikTok profiles to check?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any TikTok profiles to check?": {
+      "main": [
+        [
+          {
+            "node": "Run TikTok profiles",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Score product opportunities (trends x TikTok velocity)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run TikTok profiles": {
+      "main": [
+        [
+          {
+            "node": "TikTok profiles finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok profiles finished?": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok profiles results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for TikTok profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for TikTok profiles": {
+      "main": [
+        [
+          {
+            "node": "Check TikTok profiles status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check TikTok profiles status": {
+      "main": [
+        [
+          {
+            "node": "TikTok profiles finished now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok profiles finished now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok profiles results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TikTok profiles still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch TikTok profiles results": {
+      "main": [
+        [
+          {
+            "node": "Score product opportunities (trends x TikTok velocity)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score product opportunities (trends x TikTok velocity)": {
+      "main": [
+        [
+          {
+            "node": "Log radar to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log radar to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build Slack radar digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack radar digest": {
+      "main": [
+        [
+          {
+            "node": "Post radar digest to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "meta": {},
+  "pinData": {},
+  "tags": []
+}

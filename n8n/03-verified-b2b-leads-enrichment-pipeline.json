@@ -1,0 +1,674 @@
+{
+  "name": "Verified B2B leads enrichment pipeline (mersey-data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Verified B2B leads enrichment pipeline\n\n**Two ways to start**\n- **Weekly schedule (Mon 07:00):** discovers local businesses of one category in one city via OpenStreetMap and finds emails published on their websites.\n- **Webhook POST /webhook/b2b-lead-list:** send `{ \"websites\": [\"acme.co.uk\", \"https://example.com\"] }` to enrich your own domain list.\n\nThen: keep only leads whose `verificationStatus` is `mx_verified`, `smtp_verified` or `mx_verified_catch_all`, deduplicate by domain and email across runs (workflow static data), append new leads to Google Sheets (CRM import source) and email a short summary.\n\n**Setup**\n1. Header Auth credential `Authorization: Bearer <YOUR_APIFY_TOKEN>` on the 3 Apify HTTP nodes.\n2. Google Sheets + SMTP credentials; replace IDs / addresses.\n3. Edit **Config** (category presets: dentist, veterinary, doctor, pharmacy, lawyer, accountant, estate_agent, insurance, it_company, architect, marketing_agency, plumber, electrician, carpenter, roofer, car_repair, hairdresser, restaurant, hotel, gym, driving_school, optician, physiotherapist, construction, recruitment).\n\nActor: https://apify.com/mersey-data/verified-b2b-leads · cost guard `maxTotalChargeUsd=1` per run. Only contact businesses in line with GDPR/PECR.",
+        "width": 600,
+        "height": 640,
+        "color": 3
+      },
+      "id": "ad2376be-ebec-5cf7-a46b-a973fa1a005b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        -420
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a98e393d-ff9f-5ffd-a406-20081d397417",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7577038d-e346-5773-a361-e21d19d1c1b9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "b2b-lead-list",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "id": "d0682a22-6a47-540e-a1f0-cf07221680d1",
+      "name": "Webhook: enrich my domain list",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ],
+      "webhookId": "6ce495fd-e777-5e03-a3c9-4620b10a72ba"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const b = $input.first().json.body || $input.first().json;\nconst list = Array.isArray(b.websites) ? b.websites : String(b.websites || '').split(/[\\n,]/);\nreturn [{ json: { websites: list.map(s => String(s).trim()).filter(Boolean).join(','), discoverFromOpenStreetMap: false, businessCategory: b.businessCategory || 'dentist', location: b.location || '', country: b.country || '', maxLeads: b.maxLeads || 100, onlyOwnDomainEmails: b.onlyOwnDomainEmails !== false, excludeRoleBasedEmails: !!b.excludeRoleBasedEmails } }];"
+      },
+      "id": "5ebc2d9a-31d3-5836-aa05-12da2bfe0f78",
+      "name": "Use webhook domain list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        230,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d470530b-b00f-51e5-a3eb-367c35445420",
+              "name": "websites",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "46d0a57a-ab07-506a-a6dd-e4781b51ff06",
+              "name": "discoverFromOpenStreetMap",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "171cec33-69cc-586b-ad8e-3f54b6c7a3a4",
+              "name": "businessCategory",
+              "value": "dentist",
+              "type": "string"
+            },
+            {
+              "id": "a88f3be5-0eaa-504e-aa4e-8ee17ceb4233",
+              "name": "location",
+              "value": "Manchester",
+              "type": "string"
+            },
+            {
+              "id": "0e9904df-d8a7-571a-a7b1-7055ad6fec85",
+              "name": "country",
+              "value": "United Kingdom",
+              "type": "string"
+            },
+            {
+              "id": "447cb419-aaf7-5d0e-a756-06f566ead809",
+              "name": "maxLeads",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "bfe22b6a-7497-5645-a33d-97a9c9dd59f1",
+              "name": "onlyOwnDomainEmails",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "96641b3d-b364-51c9-aa93-15f22a25caf9",
+              "name": "excludeRoleBasedEmails",
+              "value": false,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b0857dac-db22-5d58-a2b0-0a3241719d5e",
+      "name": "Config: lead source",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        460,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~verified-b2b-leads/runs?waitForFinish=60&maxTotalChargeUsd=1",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $json; const w = String(c.websites || '').split(/[\\n,]/).map(s => s.trim()).filter(Boolean); return { websites: w, discoverFromOpenStreetMap: !!c.discoverFromOpenStreetMap, businessCategory: c.businessCategory, location: c.location, country: c.country, maxLeads: c.maxLeads, onlyOwnDomainEmails: !!c.onlyOwnDomainEmails, excludeRoleBasedEmails: !!c.excludeRoleBasedEmails, enrichCompaniesHouse: true, outputMode: 'one_per_company' }; })()) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "28df3afe-703b-54f5-a1c0-2f93085eaedf",
+      "name": "Run B2B leads",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        700,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "95e1c0fa-d071-51af-acc2-186db2130519",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "636e7635-6a01-5577-a0a5-9d7ac1b3fb91",
+      "name": "B2B leads finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        920,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "c12f0835-a03c-51df-ae76-1fef82a79d1d",
+      "name": "Wait for B2B leads",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1140,
+        160
+      ],
+      "webhookId": "8ff2b826-e1bf-5841-a390-a99c0a1496b3",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Run B2B leads').first().json.data.id }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "2a471040-89ab-52c1-a6ad-bed2c915e275",
+      "name": "Check B2B leads status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "27b906ea-5252-5f22-a9c7-8150e1da2359",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "4dae9266-6758-5fbe-a95c-e9a4591920b9",
+      "name": "B2B leads finished now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.data.defaultDatasetId }}/items?clean=true&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "0e6d73ca-225a-5bc5-ad56-d758552d9ea3",
+      "name": "Fetch B2B leads results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1800,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "9ea49a2d-5da3-5b5d-ade5-0bd1710c31e2",
+      "name": "B2B leads still running",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1800,
+        320
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keep verified leads, flatten useful fields, deduplicate against everything delivered before.\nconst VERIFIED = new Set(['mx_verified', 'smtp_verified', 'mx_verified_catch_all']);\nconst state = $getWorkflowStaticData('global');\nstate.seenDomains = state.seenDomains || {};\nstate.seenEmails = state.seenEmails || {};\nconst out = [];\nlet skippedUnverified = 0, skippedDup = 0;\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.email || !r.domain) { skippedUnverified++; continue; }\n  if (!VERIFIED.has(r.verificationStatus)) { skippedUnverified++; continue; }\n  const domain = String(r.domain).toLowerCase().replace(/^www\\./, '');\n  const email = String(r.email).toLowerCase();\n  if (state.seenDomains[domain] || state.seenEmails[email]) { skippedDup++; continue; }\n  state.seenDomains[domain] = Date.now();\n  state.seenEmails[email] = Date.now();\n  const ch = r.companiesHouse || {};\n  out.push({ json: {\n    companyName: r.companyName || '',\n    email,\n    emailType: r.emailType || '',\n    verificationStatus: r.verificationStatus,\n    otherVerifiedEmails: (r.otherVerifiedEmails || []).map(e => e.email).join(', '),\n    website: r.website || '',\n    domain,\n    phones: (r.phones || []).join(', '),\n    address: r.address || '',\n    linkedin: r.linkedin || '',\n    facebook: r.facebook || '',\n    instagram: r.instagram || '',\n    directors: (r.directors || []).join(', '),\n    companiesHouseNumber: ch.companyNumber || '',\n    companiesHouseStatus: ch.status || '',\n    sicCodes: (ch.sicCodes || []).join(' | '),\n    businessCategory: r.businessCategory || '',\n    discoverySource: r.discoverySource || '',\n    emailSourceUrl: r.emailSourceUrl || '',\n    dmarcPolicy: r.dmarcPolicy || '',\n    addedAt: new Date().toISOString(),\n  } });\n}\n// expose counters on every row for the summary node\nfor (const o of out) { o.json.skippedUnverified = skippedUnverified; o.json.skippedDuplicates = skippedDup; }\nreturn out;"
+      },
+      "id": "d6bcc4c8-9714-55be-a616-0bd3c2b3d2fc",
+      "name": "Verify filter & deduplicate leads",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "e0aa5a24-1f11-5050-ac94-ad32fd8ed0d4",
+              "leftValue": "={{ !!$json.email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "f0d83baf-0236-5cac-a203-894edf33b061",
+      "name": "Any new leads?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "B2B leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "c256826d-413c-5ba5-a2f6-35fe82ac3938",
+      "name": "Append new leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2760,
+        -100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Verify filter & deduplicate leads').all().map(i => i.json).filter(r => r.email);\nconst first = rows[0] || {};\nconst tr = rows.slice(0, 25).map(r => '<tr><td>' + r.companyName + '</td><td>' + r.email + '</td><td>' + r.verificationStatus + '</td><td>' + (r.phones || '') + '</td><td>' + (r.directors || '') + '</td></tr>').join('');\nreturn [{ json: { subject: rows.length + ' new verified B2B leads', html: '<h3>' + rows.length + ' new verified B2B leads</h3><p>Skipped: ' + (first.skippedDuplicates || 0) + ' duplicates, ' + (first.skippedUnverified || 0) + ' without a verified email.</p><table border=\"1\" cellpadding=\"4\"><tr><th>Company</th><th>Email</th><th>Verification</th><th>Phone</th><th>Directors</th></tr>' + tr + '</table>' } }];"
+      },
+      "id": "0d68bc14-3b56-5380-a757-b8ce11c91226",
+      "name": "Build lead summary email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2980,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "team@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "53132bd0-b900-5ffe-afb3-4c58dfefde75",
+      "name": "Email lead summary",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        3200,
+        -100
+      ],
+      "webhookId": "09243bc6-3713-53e3-a91f-ad1f825bb526",
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "ad316f26-e34f-5c3d-a224-e3914648c271",
+      "name": "No new leads",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2760,
+        140
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Config: lead source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: lead source",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook: enrich my domain list": {
+      "main": [
+        [
+          {
+            "node": "Use webhook domain list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Use webhook domain list": {
+      "main": [
+        [
+          {
+            "node": "Run B2B leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: lead source": {
+      "main": [
+        [
+          {
+            "node": "Run B2B leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run B2B leads": {
+      "main": [
+        [
+          {
+            "node": "B2B leads finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B2B leads finished?": {
+      "main": [
+        [
+          {
+            "node": "Fetch B2B leads results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for B2B leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for B2B leads": {
+      "main": [
+        [
+          {
+            "node": "Check B2B leads status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check B2B leads status": {
+      "main": [
+        [
+          {
+            "node": "B2B leads finished now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "B2B leads finished now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch B2B leads results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "B2B leads still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch B2B leads results": {
+      "main": [
+        [
+          {
+            "node": "Verify filter & deduplicate leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify filter & deduplicate leads": {
+      "main": [
+        [
+          {
+            "node": "Any new leads?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new leads?": {
+      "main": [
+        [
+          {
+            "node": "Append new leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No new leads",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append new leads to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build lead summary email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build lead summary email": {
+      "main": [
+        [
+          {
+            "node": "Email lead summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "meta": {},
+  "pinData": {},
+  "tags": []
+}

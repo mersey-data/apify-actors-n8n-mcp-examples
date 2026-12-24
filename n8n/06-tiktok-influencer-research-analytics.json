@@ -1,0 +1,550 @@
+{
+  "name": "TikTok influencer research, analytics & competitor monitoring (mersey-data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## TikTok influencer research & competitor monitoring\n\nFor influencer marketing teams: takes a creator shortlist and competitor accounts, runs **tiktok-profile-scraper** with recent videos + video details, then computes for each profile:\n- follower tier (nano / micro / mid / macro / mega) and a micro-influencer flag\n- engagement rate (likes + comments + shares + saves) / views, average and median views of recent videos, views-to-followers %\n- posting cadence and days since last post\n- follower growth since the previous run (snapshots kept between runs)\n- top hashtags, sponsored (isAd) videos, bio link, TikTok Shop flag\n- an influencer score 0-100\n\nResults go to Google Sheets (one row per profile) and a Slack summary.\n\n**Setup**\n1. Header Auth credential `Authorization: Bearer <YOUR_APIFY_TOKEN>` on the 3 Apify HTTP nodes.\n2. Google Sheets + Slack credentials; replace IDs.\n3. Edit shortlist, competitors and thresholds in **Config**. TikTok has no public keyword search here: feed the shortlist from your discovery (hashtag pages, TikTok search, agency lists).\n\nActor: https://apify.com/mersey-data/tiktok-profile-scraper · cost guard `maxTotalChargeUsd=0.5` per run.",
+        "width": 580,
+        "height": 640,
+        "color": 2
+      },
+      "id": "ad2376be-ebec-5cf7-a46b-a973fa1a005b",
+      "name": "Setup",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -280,
+        -440
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "a98e393d-ff9f-5ffd-a406-20081d397417",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "7577038d-e346-5773-a361-e21d19d1c1b9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eb16889a-b3cf-59b9-afe1-d6bca99926f7",
+              "name": "creatorProfiles",
+              "value": "sephora, gymshark, glossier",
+              "type": "string"
+            },
+            {
+              "id": "a778a7c1-5b07-55e1-a852-45c0eac66453",
+              "name": "competitorProfiles",
+              "value": "adidas, puma",
+              "type": "string"
+            },
+            {
+              "id": "3f36a3fc-faee-50fe-abb9-eb953a6dfd6a",
+              "name": "microInfluencerMinFollowers",
+              "value": 10000,
+              "type": "number"
+            },
+            {
+              "id": "f29fce9d-450a-5067-ae7c-318754fb2cc3",
+              "name": "microInfluencerMaxFollowers",
+              "value": 100000,
+              "type": "number"
+            },
+            {
+              "id": "f27e45b6-241c-5764-a7ae-2c3707cbc2f1",
+              "name": "minEngagementRatePct",
+              "value": 3,
+              "type": "number"
+            },
+            {
+              "id": "6a4c18fc-c6de-503d-a6db-19a0d469da0b",
+              "name": "maxRecentVideos",
+              "value": 10,
+              "type": "number"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "d9f6f406-cec7-5907-aef3-ca5e4fcaa0dd",
+      "name": "Config: creator shortlist & thresholds",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        240,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~tiktok-profile-scraper/runs?waitForFinish=60&maxTotalChargeUsd=0.5",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $('Config: creator shortlist & thresholds').first().json; const split = s => String(s || '').split(/[\\n,]/).map(x => x.trim().replace(/^@/, '')).filter(Boolean); return { profiles: [...new Set([...split(c.creatorProfiles), ...split(c.competitorProfiles)])], includeRecentVideos: true, includeVideoDetails: true, maxRecentVideos: c.maxRecentVideos || 10, includeRowsWithoutData: true }; })()) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "65c7b90e-4aa2-5d1a-a64c-a103f253c285",
+      "name": "Run TikTok profiles",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "feba1933-d5f7-5007-acd3-2ff5e090f9a7",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "77f40d6b-f1c9-5deb-ad0e-bb84049ead20",
+      "name": "TikTok profiles finished?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        700,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "amount": 30,
+        "unit": "seconds"
+      },
+      "id": "51a4a18a-92e5-537f-a364-9e4881266b3e",
+      "name": "Wait for TikTok profiles",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        920,
+        160
+      ],
+      "webhookId": "61bef3a9-325e-5dda-a213-33d23e5a539a",
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/actor-runs/{{ $('Run TikTok profiles').first().json.data.id }}?waitForFinish=60",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "e917d423-f15e-5594-abab-83067f158898",
+      "name": "Check TikTok profiles status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1140,
+        160
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "513152d9-6661-5fa1-a42d-428f776a5156",
+              "leftValue": "={{ $json.data.status }}",
+              "rightValue": "SUCCEEDED",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "e3811564-5fce-51aa-ae0f-47b774710964",
+      "name": "TikTok profiles finished now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        160
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "url": "=https://api.apify.com/v2/datasets/{{ $json.data.defaultDatasetId }}/items?clean=true&format=json",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000,
+          "response": {
+            "response": {
+              "neverError": false
+            }
+          }
+        }
+      },
+      "id": "cd1972f3-799a-58b0-a6ad-ed0fab5433b2",
+      "name": "Fetch TikTok profiles results",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1580,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth: Authorization = Bearer <token>)"
+        }
+      },
+      "executeOnce": true
+    },
+    {
+      "parameters": {},
+      "id": "d6fa326a-92ae-5b35-af16-308e7eee85d3",
+      "name": "TikTok profiles still running",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1580,
+        320
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// TikTok influencer analytics: tier, engagement, reach vs followers, posting cadence, growth since last run.\nconst cfg = $('Config: creator shortlist & thresholds').first().json;\nconst split = s => String(s || '').split(/[\\n,]/).map(x => x.trim().replace(/^@/, '').toLowerCase()).filter(Boolean);\nconst competitors = new Set(split(cfg.competitorProfiles));\nconst state = $getWorkflowStaticData('global');\nstate.snapshots = state.snapshots || {};\nconst now = Date.now();\nconst median = arr => { const a = arr.filter(v => typeof v === 'number').sort((x, y) => x - y); return a.length ? a[Math.floor(a.length / 2)] : null; };\nconst out = [];\nfor (const item of $input.all()) {\n  const p = item.json || {};\n  if (p.recordType !== 'profile') continue;          // skip notice rows (not found / invalid)\n  const vids = (p.recentVideos || []).filter(v => v && typeof v.views === 'number');\n  const followers = p.followers || 0;\n  let tier = 'nano (<10k)';\n  if (followers >= 1000000) tier = 'mega (1M+)';\n  else if (followers >= 500000) tier = 'macro (500k-1M)';\n  else if (followers >= 100000) tier = 'mid (100k-500k)';\n  else if (followers >= 10000) tier = 'micro (10k-100k)';\n  const isMicro = followers >= (cfg.microInfluencerMinFollowers || 10000) && followers <= (cfg.microInfluencerMaxFollowers || 100000);\n\n  // posting cadence from exact posting time (postedAt) or approximate (postedAtApprox)\n  const times = vids.map(v => Date.parse(v.postedAt || v.postedAtApprox || '')).filter(t => !isNaN(t)).sort((a, b) => a - b);\n  let postsPerWeek = null;\n  if (times.length >= 2) {\n    const spanDays = (times[times.length - 1] - times[0]) / 864e5;\n    postsPerWeek = spanDays > 0 ? +(((times.length - 1) / spanDays) * 7).toFixed(1) : null;\n  }\n  const daysSinceLastPost = times.length ? +((now - times[times.length - 1]) / 864e5).toFixed(1) : null;\n\n  // per-video engagement (likes + comments + shares + saves) / views, only for videos with details\n  const perVideo = vids.filter(v => v.detailsIncluded && v.views).map(v => 100 * ((v.likes || 0) + (v.comments || 0) + (v.shares || 0) + (v.saves || 0)) / v.views);\n  const medianEngagement = median(perVideo);\n  const engagement = p.recentEngagementRatePct ?? (medianEngagement !== null ? +medianEngagement.toFixed(2) : null);\n  const medianViews = median(vids.map(v => v.views));\n  const top = vids.slice().sort((a, b) => b.views - a.views)[0];\n  const hashtags = {};\n  for (const v of vids) for (const h of (v.hashtags || [])) hashtags[h] = (hashtags[h] || 0) + 1;\n  const topHashtags = Object.entries(hashtags).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([h, n]) => '#' + h + ' (' + n + ')').join(', ');\n  const sponsored = vids.filter(v => v.isAd).length;\n\n  const hist = (state.snapshots[p.username] || []).filter(s => now - s.at < 90 * 864e5);\n  const prev = hist.length ? hist[hist.length - 1] : null;\n  const followerGrowth = prev ? followers - prev.followers : null;\n  const followerGrowthPct = prev && prev.followers ? +(((followers - prev.followers) / prev.followers) * 100).toFixed(2) : null;\n  hist.push({ at: now, followers, recentAvgViews: p.recentAvgViews ?? null, engagement });\n  state.snapshots[p.username] = hist;\n\n  // score 0-100: engagement (max 40), views relative to followers (max 30), activity (max 15), growth (max 15)\n  let s = 0;\n  if (engagement !== null) s += Math.min(40, engagement * 5);\n  if (p.recentViewsToFollowersPct) s += Math.min(30, p.recentViewsToFollowersPct * 1.5);\n  if (daysSinceLastPost !== null && daysSinceLastPost <= 7) s += 15; else if (daysSinceLastPost !== null && daysSinceLastPost <= 21) s += 7;\n  if (followerGrowthPct !== null && followerGrowthPct > 0) s += Math.min(15, followerGrowthPct * 3);\n  const score = Math.round(Math.min(100, s));\n  const pass = engagement !== null && engagement >= (cfg.minEngagementRatePct || 0);\n\n  out.push({ json: {\n    list: competitors.has(String(p.username).toLowerCase()) ? 'competitor' : 'creator',\n    username: p.username,\n    nickname: p.nickname,\n    profileUrl: p.profileUrl,\n    followers,\n    tier,\n    isMicroInfluencer: isMicro,\n    following: p.following,\n    totalLikes: p.likes,\n    videoCount: p.videos,\n    verified: p.verified,\n    businessAccount: p.businessAccount,\n    businessCategory: p.businessCategory || '',\n    tiktokShopSeller: p.tiktokShopSeller,\n    bioLink: p.bioLink || '',\n    recentVideosCount: p.recentVideosCount ?? vids.length,\n    recentAvgViews: p.recentAvgViews ?? null,\n    recentMedianViews: medianViews,\n    recentViewsToFollowersPct: p.recentViewsToFollowersPct ?? null,\n    engagementRatePct: engagement,\n    postsPerWeek,\n    daysSinceLastPost,\n    topVideoUrl: top ? top.url : '',\n    topVideoViews: top ? top.views : null,\n    sponsoredRecentVideos: sponsored,\n    topHashtags,\n    followerGrowthSinceLastRun: followerGrowth,\n    followerGrowthPctSinceLastRun: followerGrowthPct,\n    influencerScore: score,\n    meetsEngagementThreshold: pass,\n    checkedAt: new Date().toISOString(),\n  } });\n}\nout.sort((a, b) => b.json.influencerScore - a.json.influencerScore);\nreturn out;"
+      },
+      "id": "4273c392-7b0b-5d4a-a10d-8781b0a30da9",
+      "name": "Score creators & detect growth",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "TikTok influencers",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "d6eb0462-a6ce-5b27-a645-97825d6ab238",
+      "name": "Log influencer analytics to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2320,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Score creators & detect growth').all().map(i => i.json);\nconst creators = rows.filter(r => r.list === 'creator');\nconst comps = rows.filter(r => r.list === 'competitor');\nconst micro = creators.filter(r => r.isMicroInfluencer && r.meetsEngagementThreshold);\nconst fmt = r => '• @' + r.username + ' — ' + r.followers.toLocaleString('en-GB') + ' followers (' + r.tier + '), engagement ' + (r.engagementRatePct ?? 'n/a') + '%, avg views ' + (r.recentAvgViews ?? 'n/a') + ', score ' + r.influencerScore + (r.followerGrowthPctSinceLastRun !== null ? ', growth ' + r.followerGrowthPctSinceLastRun + '%' : '') + '\\n   ' + r.profileUrl;\nreturn [{ json: { text: ':sparkles: *TikTok influencer report* — ' + rows.length + ' profiles checked\\n\\n*Top creators*\\n' + (creators.slice(0, 8).map(fmt).join('\\n') || 'none') + '\\n\\n*Micro-influencers meeting the engagement threshold:* ' + micro.length + (comps.length ? '\\n\\n*Competitor accounts*\\n' + comps.map(fmt).join('\\n') : '') } }];"
+      },
+      "id": "3c78921c-793f-5113-ad86-d9394c7ab73f",
+      "name": "Build Slack influencer summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "9d2a3d8c-3537-567a-ab1b-2400ecf0d962",
+      "name": "Post influencer summary to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2760,
+        0
+      ],
+      "webhookId": "f7117609-3e6f-5dc9-abfa-69b2e5f7e2a3",
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Every Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Config: creator shortlist & thresholds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: creator shortlist & thresholds",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: creator shortlist & thresholds": {
+      "main": [
+        [
+          {
+            "node": "Run TikTok profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run TikTok profiles": {
+      "main": [
+        [
+          {
+            "node": "TikTok profiles finished?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok profiles finished?": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok profiles results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Wait for TikTok profiles",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for TikTok profiles": {
+      "main": [
+        [
+          {
+            "node": "Check TikTok profiles status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check TikTok profiles status": {
+      "main": [
+        [
+          {
+            "node": "TikTok profiles finished now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "TikTok profiles finished now?": {
+      "main": [
+        [
+          {
+            "node": "Fetch TikTok profiles results",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "TikTok profiles still running",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch TikTok profiles results": {
+      "main": [
+        [
+          {
+            "node": "Score creators & detect growth",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score creators & detect growth": {
+      "main": [
+        [
+          {
+            "node": "Log influencer analytics to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log influencer analytics to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build Slack influencer summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack influencer summary": {
+      "main": [
+        [
+          {
+            "node": "Post influencer summary to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "meta": {},
+  "pinData": {},
+  "tags": []
+}
