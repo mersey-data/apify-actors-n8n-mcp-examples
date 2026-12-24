@@ -1,0 +1,167 @@
+[
+ {
+  "companyName": "Baycliff Dental & Implant Surgery",
+  "website": "https://baycliffdentalsurgery.co.uk",
+  "domain": "baycliffdentalsurgery.co.uk",
+  "inputUrl": "https://baycliffdentalsurgery.co.uk",
+  "discoverySource": "input",
+  "businessCategory": null,
+  "pageTitle": "Dentist in West Derby & Old Swan | Cosmetic Dentist in Liverpool",
+  "description": "Dentist in West Derby & Old Swan, Liverpool? Baycliff Dental & Implant Surgery offers general, cosmetic, implant, Invisalign and facial aesthetics. Book today.",
+  "phones": [
+   "0151 2282200"
+  ],
+  "address": "73 Baycliff Road, Liverpool, Merseyside, L12 6QT, GB",
+  "linkedin": "https://uk.linkedin.com/company/baycliff-dental-surgery",
+  "facebook": "https://www.facebook.com/BaycliffDental",
+  "instagram": "https://www.instagram.com/baycliffdental",
+  "x": "https://twitter.com/BaycliffDental",
+  "pagesChecked": [
+   "https://baycliffdentalsurgery.co.uk",
+   "https://baycliffdentalsurgery.co.uk/contact/",
+   "https://baycliffdentalsurgery.co.uk/meet-our-team/",
+   "https://baycliffdentalsurgery.co.uk/about/",
+   "https://baycliffdentalsurgery.co.uk/privacy-policy/",
+   "https://baycliffdentalsurgery.co.uk/contact/"
+  ],
+  "companiesHouse": null,
+  "directors": null,
+  "scrapedAt": "2026-12-24T04:12:02+00:00",
+  "email": "reception@baycliffdentalsurgery.co.uk",
+  "emailType": "role",
+  "emailOnOwnDomain": true,
+  "emailFoundVia": "mailto",
+  "emailSourceUrl": "https://baycliffdentalsurgery.co.uk",
+  "verificationStatus": "mx_verified",
+  "mxRecords": [
+   "0 baycliffdentalsurgery-co-uk.mail.protection.outlook.com"
+  ],
+  "dnsStatus": "ok",
+  "spfRecord": true,
+  "dmarcRecord": true,
+  "dmarcPolicy": "reject",
+  "mailboxCheck": "unavailable_outbound_port_25_blocked",
+  "otherVerifiedEmails": [
+   {
+    "email": "practicemanager@baycliffdentalsurgery.co.uk",
+    "type": "role",
+    "sourceUrl": "https://baycliffdentalsurgery.co.uk/privacy-policy/",
+    "verificationStatus": "mx_verified"
+   },
+   {
+    "email": "salmankhan@baycliffdentalsurgery.co.uk",
+    "type": "personal",
+    "sourceUrl": "https://baycliffdentalsurgery.co.uk/privacy-policy/",
+    "verificationStatus": "mx_verified"
+   }
+  ],
+  "emailsFailedVerification": [],
+  "charged": true
+ },
+ {
+  "companyName": "Satchell Moran Solicitors",
+  "website": "https://satchellmoransolicitors.com/",
+  "domain": "satchellmoransolicitors.com",
+  "inputUrl": "https://satchellmoransolicitors.com/",
+  "discoverySource": "input",
+  "businessCategory": null,
+  "pageTitle": "Housing Disrepair and Police Claims Solicitors | Satchell Moran",
+  "description": "Rated #1 on Review Solicitors, Satchell Moran Solicitors handles housing disrepair, police misconduct, personal injury and clinical negligence cases on a no win no fee basis. Start your claim today.",
+  "phones": [
+   "01512688282"
+  ],
+  "address": "10 Dryden Road, Wavertree Technology Park, Liverpool, L7 9PG, GB",
+  "linkedin": "https://www.linkedin.com/company/satchell-moran-solicitors",
+  "facebook": "https://www.facebook.com/satchellmoransolicitors",
+  "instagram": "https://www.instagram.com/satchellmoransolicitors",
+  "x": "https://x.com/SatchellMoran",
+  "pagesChecked": [
+   "https://satchellmoransolicitors.com/",
+   "https://satchellmoransolicitors.com/contact-us/",
+   "https://satchellmoransolicitors.com/meet-the-team/",
+   "https://satchellmoransolicitors.com/about-us/",
+   "https://satchellmoransolicitors.com/about-us/",
+   "https://satchellmoransolicitors.com/start-claim/"
+  ],
+  "companiesHouse": null,
+  "directors": null,
+  "scrapedAt": "2026-12-24T04:12:04+00:00",
+  "email": "info@satchellmoransolicitors.com",
+  "emailType": "role",
+  "emailOnOwnDomain": true,
+  "emailFoundVia": "mailto",
+  "emailSourceUrl": "https://satchellmoransolicitors.com/",
+  "verificationStatus": "mx_verified",
+  "mxRecords": [
+   "10 mx01.hornetsecurity.com",
+   "10 mx03.hornetsecurity.com",
+   "10 mx02.hornetsecurity.com",
+   "10 mx04.hornetsecurity.com"
+  ],
+  "dnsStatus": "ok",
+  "spfRecord": true,
+  "dmarcRecord": true,
+  "dmarcPolicy": "none",
+  "mailboxCheck": "unavailable_outbound_port_25_blocked",
+  "otherVerifiedEmails": [],
+  "emailsFailedVerification": [],
+  "charged": true
+ },
+ {
+  "companyName": "Duthie Dental",
+  "website": "https://duthie.dental/",
+  "domain": "duthie.dental",
+  "inputUrl": "https://duthie.dental/",
+  "discoverySource": "input",
+  "businessCategory": null,
+  "pageTitle": "Dentist Liverpool | Private Dentists in Liverpool | Duthie",
+  "description": "Duthie Dental are a family run practice of private dentists in Liverpool. Providing a range of dental treatments for the whole family.",
+  "phones": [
+   "01517222642",
+   "01517223238",
+   "01517074959",
+   "01517074950",
+   "0800844999"
+  ],
+  "address": "113-119 Woolton Rd, Liverpool, L15 6TB, United Kingdom",
+  "linkedin": null,
+  "facebook": "https://www.facebook.com/duthiedental",
+  "instagram": "https://www.instagram.com/duthiedental",
+  "x": null,
+  "pagesChecked": [
+   "https://duthie.dental/",
+   "https://duthie.dental/contact-us/",
+   "https://duthie.dental/contact-us/",
+   "https://duthie.dental/meet-the-team/",
+   "https://duthie.dental/meet-the-team/",
+   "https://duthie.dental/about/"
+  ],
+  "companiesHouse": null,
+  "directors": null,
+  "scrapedAt": "2026-12-24T04:12:09+00:00",
+  "email": "reception@duthie.dental",
+  "emailType": "role",
+  "emailOnOwnDomain": true,
+  "emailFoundVia": "mailto",
+  "emailSourceUrl": "https://duthie.dental/",
+  "verificationStatus": "mx_verified",
+  "mxRecords": [
+   "0 duthie-dental.mail.protection.outlook.com"
+  ],
+  "dnsStatus": "ok",
+  "spfRecord": true,
+  "dmarcRecord": true,
+  "dmarcPolicy": "none",
+  "mailboxCheck": "unavailable_outbound_port_25_blocked",
+  "otherVerifiedEmails": [
+   {
+    "email": "patient.liaison@duthie.dental",
+    "type": "role",
+    "sourceUrl": "https://duthie.dental/",
+    "verificationStatus": "mx_verified"
+   }
+  ],
+  "emailsFailedVerification": [],
+  "charged": true
+ }
+]
