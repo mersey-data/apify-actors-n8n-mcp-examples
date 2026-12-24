@@ -1,0 +1,169 @@
+{
+  "name": "E-commerce product radar: Google Trends + TikTok (mersey-data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~google-trends-bulk-scraper/run-sync-get-dataset-items?format=json&clean=true&maxTotalChargeUsd=0.2",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"searchTerms\": [\n    \"portable blender\",\n    \"neck fan\",\n    \"shower head filter\"\n  ],\n  \"geos\": [\n    \"US\"\n  ],\n  \"timeRange\": \"today 3-m\",\n  \"includeRelatedQueries\": true,\n  \"includeRegions\": false,\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 2,
+        "rowSeparator": "\n"
+      },
+      "mapper": {
+        "value": "TRENDS | {{2.searchTerm}} | {{2.geo}} | {{2.trendDirection}} | {{2.trendChangePct}}% | rising: {{2.topRisingQuery}} ({{2.topRisingGrowth}})"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~tiktok-profile-scraper/run-sync-get-dataset-items?format=json&clean=true&maxTotalChargeUsd=0.3",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"profiles\": [\n    \"tiktok\",\n    \"tiktokshop\"\n  ],\n  \"includeRecentVideos\": true,\n  \"includeVideoDetails\": true,\n  \"maxRecentVideos\": 10,\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 5,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{4.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 5,
+        "rowSeparator": "\n"
+      },
+      "mapper": {
+        "value": "TIKTOK | @{{5.username}} | followers {{5.followers}} | avg recent views {{5.recentAvgViews}} | engagement {{5.recentEngagementRatePct}}% | {{5.profileUrl}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": "Runs google-trends-bulk-scraper for product keywords, then tiktok-profile-scraper for the creator/brand watchlist with recent videos and video details. Module 2 iterates the returned dataset rows; module 3 joins them into one text block that you can send with Slack 'Create a Message', Gmail 'Send an email', Telegram 'Send a Text Message' or write with Google Sheets. Replace <YOUR_APIFY_TOKEN> with your token. run-sync returns HTTP 408 if the run takes longer than 300 s, so keep inputs moderate."
+  }
+}

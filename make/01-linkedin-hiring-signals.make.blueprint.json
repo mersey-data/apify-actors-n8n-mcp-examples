@@ -1,0 +1,109 @@
+{
+  "name": "LinkedIn hiring signals (mersey-data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~linkedin-jobs-scraper/run-sync-get-dataset-items?format=json&clean=true&maxTotalChargeUsd=0.5",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"keywords\": [\n    \"sales operations\",\n    \"revenue operations\"\n  ],\n  \"location\": \"United Kingdom\",\n  \"datePosted\": \"pastWeek\",\n  \"includeDetails\": true,\n  \"maxJobsPerSearch\": 50,\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Only job rows",
+        "conditions": [
+          [
+            {
+              "a": "{{2.recordType}}",
+              "o": "text:equal",
+              "b": "job"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 2,
+        "rowSeparator": "\n"
+      },
+      "mapper": {
+        "value": "{{2.companyName}} | {{2.title}} | {{2.location}} | {{2.postedDate}} | {{2.seniorityLevel}} | {{2.recruiterName}} | {{2.url}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": "Hiring signals from LinkedIn jobs. Module 2 iterates the returned dataset rows; module 3 joins them into one text block that you can send with Slack 'Create a Message', Gmail 'Send an email', Telegram 'Send a Text Message' or write with Google Sheets. Replace <YOUR_APIFY_TOKEN> with your token. run-sync returns HTTP 408 if the run takes longer than 300 s, so keep inputs moderate. Only job rows are kept (recordType = job)."
+  }
+}

@@ -1,0 +1,114 @@
+{
+  "name": "Verified B2B leads pipeline (mersey-data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~verified-b2b-leads/run-sync-get-dataset-items?format=json&clean=true&maxTotalChargeUsd=1.0",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"websites\": [],\n  \"discoverFromOpenStreetMap\": true,\n  \"businessCategory\": \"dentist\",\n  \"location\": \"Manchester\",\n  \"country\": \"United Kingdom\",\n  \"maxLeads\": 50,\n  \"enrichCompaniesHouse\": true,\n  \"outputMode\": \"one_per_company\"\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{1.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0
+        }
+      },
+      "filter": {
+        "name": "Only verified emails",
+        "conditions": [
+          [
+            {
+              "a": "{{2.verificationStatus}}",
+              "o": "text:contain",
+              "b": "verified"
+            },
+            {
+              "a": "{{2.verificationStatus}}",
+              "o": "text:notcontain",
+              "b": "no_verified"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 3,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 2,
+        "rowSeparator": "\n"
+      },
+      "mapper": {
+        "value": "{{2.companyName}} | {{2.email}} | {{2.verificationStatus}} | {{2.phones}} | {{2.website}} | {{2.linkedin}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0
+        }
+      }
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": false,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": "Find local businesses by category and city (OpenStreetMap) or put your own domains in 'websites' and set discoverFromOpenStreetMap to false. Module 2 iterates the returned dataset rows; module 3 joins them into one text block that you can send with Slack 'Create a Message', Gmail 'Send an email', Telegram 'Send a Text Message' or write with Google Sheets. Replace <YOUR_APIFY_TOKEN> with your token. run-sync returns HTTP 408 if the run takes longer than 300 s, so keep inputs moderate. Only rows with a verified email are kept."
+  }
+}
