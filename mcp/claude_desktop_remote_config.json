@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "apify": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote",
+        "https://mcp.apify.com/?tools=mersey-data/verified-b2b-leads,mersey-data/linkedin-jobs-scraper,mersey-data/google-trends-bulk-scraper,mersey-data/tiktok-profile-scraper,mersey-data/telegram-channel-scraper",
+        "--header",
+        "Authorization: Bearer ${APIFY_TOKEN}"
+      ],
+      "env": {
+        "APIFY_TOKEN": "YOUR_APIFY_TOKEN"
+      }
+    }
+  }
+}

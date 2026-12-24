@@ -1,0 +1,10 @@
+{
+  "mcpServers": {
+    "apify": {
+      "url": "https://mcp.apify.com/?tools=mersey-data/verified-b2b-leads,mersey-data/linkedin-jobs-scraper,mersey-data/google-trends-bulk-scraper,mersey-data/tiktok-profile-scraper,mersey-data/telegram-channel-scraper",
+      "headers": {
+        "Authorization": "Bearer YOUR_APIFY_TOKEN"
+      }
+    }
+  }
+}
