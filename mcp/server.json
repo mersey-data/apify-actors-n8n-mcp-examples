@@ -1,0 +1,25 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.mersey-data/mersey-data-actors",
+  "title": "Mersey Data: B2B leads, hiring signals, trends, TikTok, Telegram",
+  "description": "Verified B2B leads, LinkedIn hiring signals, Google Trends, TikTok and Telegram via Apify MCP.",
+  "version": "1.0.0",
+  "websiteUrl": "https://apify.com/mersey-data",
+  "repository": {
+    "url": "https://github.com/mersey-data/apify-actors-n8n-mcp-examples",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mcp.apify.com/?tools=mersey-data/verified-b2b-leads,mersey-data/linkedin-jobs-scraper,mersey-data/google-trends-bulk-scraper,mersey-data/tiktok-profile-scraper,mersey-data/telegram-channel-scraper",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Bearer <your Apify API token>, or leave empty and sign in with OAuth. Token: https://console.apify.com/settings/integrations",
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}
