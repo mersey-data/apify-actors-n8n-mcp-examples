@@ -83,6 +83,56 @@ Real row from a test run (see [`samples/verified-b2b-leads.sample.json`](samples
 
 </details>
 
+## Pay only for new results (`onlyNewResults`)
+
+[LinkedIn Jobs Scraper](https://apify.com/mersey-data/linkedin-jobs-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) and [Verified B2B Leads](https://apify.com/mersey-data/verified-b2b-leads?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) can remember what they already delivered to you. Turn on `onlyNewResults` and later runs return and charge **only jobs or leads you have not received before**.
+
+- `dedupeKey`: project or client name. Each name keeps its own history, so an agency can keep one history per client.
+- `resetDedupeHistory`: set to `true` for one run to clear that history and deliver everything again.
+- Off by default: existing inputs keep working unchanged.
+
+| Example | LinkedIn Jobs | Verified B2B Leads |
+| --- | --- | --- |
+| curl | [`only-new-results/curl/linkedin-jobs-only-new-results.sh`](only-new-results/curl/linkedin-jobs-only-new-results.sh) | [`only-new-results/curl/verified-b2b-leads-only-new-results.sh`](only-new-results/curl/verified-b2b-leads-only-new-results.sh) |
+| Python | [`only-new-results/python/linkedin_jobs_only_new_results.py`](only-new-results/python/linkedin_jobs_only_new_results.py) | [`only-new-results/python/verified_b2b_leads_only_new_results.py`](only-new-results/python/verified_b2b_leads_only_new_results.py) |
+| JavaScript | [`only-new-results/javascript/linkedin-jobs-only-new-results.mjs`](only-new-results/javascript/linkedin-jobs-only-new-results.mjs) | [`only-new-results/javascript/verified-b2b-leads-only-new-results.mjs`](only-new-results/javascript/verified-b2b-leads-only-new-results.mjs) |
+
+```bash
+export APIFY_TOKEN="YOUR_APIFY_TOKEN"
+bash only-new-results/curl/linkedin-jobs-only-new-results.sh
+```
+
+## Tested workflows
+
+Placeholders such as `YOUR_APIFY_TOKEN`, `<GOOGLE_SHEET_ID>`, `REPLACE_WITH_GOOGLE_SHEET_ID`, `<SLACK_CHANNEL_ID_OR_NAME>` and `<DIGEST_RECIPIENT_EMAIL>` must be replaced with your own values. Connections and credentials are not included: select your own after import.
+
+### Make blueprints (tested end to end)
+
+Import via *Scenarios > Create a new scenario > ... > Import Blueprint*, then pick your Google Sheets, Slack, Gmail and data store connections.
+
+| Blueprint | Actor |
+| --- | --- |
+| [`workflows/make-tested/01-verified-b2b-leads-weekly-prospecting.make.blueprint.json`](workflows/make-tested/01-verified-b2b-leads-weekly-prospecting.make.blueprint.json) | [verified-b2b-leads](https://apify.com/mersey-data/verified-b2b-leads?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+| [`workflows/make-tested/02-linkedin-hiring-signals-weekly-accounts.make.blueprint.json`](workflows/make-tested/02-linkedin-hiring-signals-weekly-accounts.make.blueprint.json) | [linkedin-jobs-scraper](https://apify.com/mersey-data/linkedin-jobs-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+| [`workflows/make-tested/03-google-trends-weekly-brand-share.make.blueprint.json`](workflows/make-tested/03-google-trends-weekly-brand-share.make.blueprint.json) | [google-trends-bulk-scraper](https://apify.com/mersey-data/google-trends-bulk-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+| [`workflows/make-tested/04-tiktok-influencer-weekly-vetting.make.blueprint.json`](workflows/make-tested/04-tiktok-influencer-weekly-vetting.make.blueprint.json) | [tiktok-profile-scraper](https://apify.com/mersey-data/tiktok-profile-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+| [`workflows/make-tested/05-telegram-daily-brand-competitor-monitor.make.blueprint.json`](workflows/make-tested/05-telegram-daily-brand-competitor-monitor.make.blueprint.json) | [telegram-channel-scraper](https://apify.com/mersey-data/telegram-channel-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+
+### n8n template
+
+| Workflow | Actor |
+| --- | --- |
+| [`workflows/n8n-tested/01-verified-b2b-leads-weekly-prospecting.json`](workflows/n8n-tested/01-verified-b2b-leads-weekly-prospecting.json) | [verified-b2b-leads](https://apify.com/mersey-data/verified-b2b-leads?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+
+### Agency workflows: only new LinkedIn jobs
+
+| Workflow | For |
+| --- | --- |
+| [`workflows/agency/n8n-recruiting-agency-only-new-jobs.json`](workflows/agency/n8n-recruiting-agency-only-new-jobs.json) | Recruiting agencies: new jobs from direct employers |
+| [`workflows/agency/n8n-b2b-sales-agency-only-new-jobs.json`](workflows/agency/n8n-b2b-sales-agency-only-new-jobs.json) | B2B sales agencies: weekly new hiring signals per client |
+| [`workflows/agency/make-02-recruiting-agency-only-new-jobs.blueprint.json`](workflows/agency/make-02-recruiting-agency-only-new-jobs.blueprint.json) | Recruiting agencies (Make) |
+| [`workflows/agency/make-02-b2b-sales-agency-only-new-jobs.blueprint.json`](workflows/agency/make-02-b2b-sales-agency-only-new-jobs.blueprint.json) | B2B sales agencies (Make) |
+
 ## Folders
 
 - [`python/`](python/) – one script per Actor (`requests`)
@@ -92,6 +142,8 @@ Real row from a test run (see [`samples/verified-b2b-leads.sample.json`](samples
 - [`make/`](make/) – Make.com scenario blueprints (import via *Scenarios > Import Blueprint*)
 - [`mcp/`](mcp/) – MCP setup for AI agents
 - [`samples/`](samples/) – real dataset rows from test runs, so you can see every output field
+- [`only-new-results/`](only-new-results/) – curl, Python and JavaScript examples with `onlyNewResults`
+- [`workflows/`](workflows/) – tested Make blueprints, the n8n prospecting template and agency workflows
 
 ## n8n workflows
 

@@ -1,0 +1,642 @@
+{
+  "name": "Weekly verified B2B lead prospecting from OpenStreetMap (Mersey Data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly verified B2B lead prospecting with a city × category rotation queue\n\n### How it works\nSales teams need fresh local companies with working emails every week. One city and category runs dry fast: dentists in Manchester return about 8 verified leads, so later weeks would charge again for the same companies.\n\nEvery Monday this workflow picks the next city × category pair from a rotation queue built from `targetCategories` × `targetCities` in **Config**, tracking cursor and exhausted pairs. The Mersey Data **Verified B2B Leads** Actor finds businesses of that category in that city (OpenStreetMap), reads emails from their websites and checks each mail domain (MX, SPF, DMARC).\n\nThe Code node keeps verified leads, one row per company domain, skips known domains, and marks a pair exhausted when it returns 0 new leads. Exhausted pairs are skipped; when every pair is exhausted the Actor is not called, so you never pay for 0 new leads. New leads go to Google Sheets, then one digest is posted to Slack and emailed.\n\n### Setup\n1. Get your Apify API token: https://apify.com/mersey-data/verified-b2b-leads?utm_source=n8n&utm_medium=template&utm_campaign=verified_b2b_leads\n2. Create a **Header Auth** credential with Name `Authorization` and Value `Bearer <YOUR_APIFY_TOKEN>`; select it in **Find local businesses & verified emails**.\n3. Connect Google Sheets, Slack and/or SMTP and replace the placeholder IDs (red note).\n4. Create a sheet tab **B2B leads** with the headers listed in the red note.\n5. Set the category and city lists in **Config**, click **Run manually (test)**.\n\n### Cost cap\nEach lead with an email costs $0.008. The URL caps one run at `maxTotalChargeUsd=0.5`.\n\n### Customization\nAdd categories and cities to extend the queue. `onlyNewResults` (default false) and `dedupeKey` enable pre-charge \"only new results\" once the Actor supports it. Queue memory persists only for scheduled runs. Contact businesses in line with GDPR/PECR.",
+        "height": 1100,
+        "width": 660,
+        "color": 1
+      },
+      "id": "dfbcf0d9-4c57-579b-a5b3-411705495b0c",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -700
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "85bb8e8e-39b5-52b7-afb6-6d69fecfcf5d",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b363713a-938a-5cd3-a746-03827fab79e9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e56938c8-675f-5e61-a546-07533c4c7211",
+              "name": "targetCategories",
+              "value": "dentist, accountant, lawyer, estate_agent",
+              "type": "string"
+            },
+            {
+              "id": "8dbebdae-4811-5fff-a8c5-d096f0d1f10e",
+              "name": "targetCities",
+              "value": "Manchester, Leeds, Liverpool, Birmingham, Sheffield, Nottingham",
+              "type": "string"
+            },
+            {
+              "id": "775128cc-91de-5465-a5c0-f773fdd6a499",
+              "name": "country",
+              "value": "United Kingdom",
+              "type": "string"
+            },
+            {
+              "id": "34445fd9-b279-5d7b-a18d-b6f38d31129a",
+              "name": "maxLeads",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "e7ff50a6-5086-598e-a7a8-6b93e2b6fc4e",
+              "name": "minNewLeadsPerPair",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "1abd5522-406d-5da5-a712-fff24185172c",
+              "name": "onlyOwnDomainEmails",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "ec7e77f1-201d-50ec-a57c-bc22bc97094b",
+              "name": "excludeRoleBasedEmails",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "4fd57051-34ec-5f42-a964-35c4aef81ae4",
+              "name": "onlyNewResults",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "055b1c99-a5bf-5108-a0fc-47bcd18053d5",
+              "name": "dedupeKey",
+              "value": "n8n-b2b-prospecting",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ed299c57-7d54-542c-a6af-63e3c279fcc8",
+      "name": "Config: categories, cities, rotation & limits",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// City x category rotation queue.\n// Builds every city x category pair from Config, then picks the first pair that is\n// not exhausted, starting at the saved cursor. Exhausted pairs are skipped, so a\n// weekly run never pays again for a pair that returned 0 new leads last time.\nconst cfg = $input.first().json;\nconst state = $getWorkflowStaticData('global');\nstate.b2bQueue = state.b2bQueue || { cursor: 0, pairs: {}, history: [] };\nconst q = state.b2bQueue;\nq.pairs = q.pairs || {};\n\nconst split = s => String(s ?? '').split(/[\\n,;]/).map(x => x.trim()).filter(Boolean);\nlet categories = split(cfg.targetCategories);\nlet cities = split(cfg.targetCities);\n// Backward compatibility with the old single-query fields.\nif (!categories.length && cfg.businessCategory) categories = [String(cfg.businessCategory).trim()];\nif (!cities.length && cfg.location) cities = [String(cfg.location).trim()];\n\nconst norm = s => String(s).toLowerCase().replace(/\\s+/g, ' ').trim();\nconst pairs = [];\nconst seenKeys = new Set();\nfor (const category of categories) {\n  for (const city of cities) {\n    const key = norm(category) + '|' + norm(city);\n    if (seenKeys.has(key)) continue;\n    seenKeys.add(key);\n    pairs.push({ key, category, city });\n  }\n}\n\nconst onlyNew = cfg.onlyNewResults === true || String(cfg.onlyNewResults).toLowerCase() === 'true';\nconst base = { ...cfg, onlyNewResults: onlyNew, dedupeKey: String(cfg.dedupeKey || 'n8n-b2b-prospecting').trim(), queueSize: pairs.length };\n\nif (!pairs.length) {\n  return [{ json: { ...base, pairAvailable: false, queueExhausted: true, reason: 'No categories or cities configured' } }];\n}\n\nconst start = ((Number(q.cursor) || 0) % pairs.length + pairs.length) % pairs.length;\nlet pick = -1;\nfor (let i = 0; i < pairs.length; i++) {\n  const idx = (start + i) % pairs.length;\n  const p = q.pairs[pairs[idx].key];\n  if (!(p && p.exhausted)) { pick = idx; break; }\n}\nconst exhaustedCount = pairs.filter(p => q.pairs[p.key] && q.pairs[p.key].exhausted).length;\n\nif (pick < 0) {\n  return [{ json: { ...base, pairAvailable: false, queueExhausted: true, exhaustedPairs: exhaustedCount, reason: 'All city x category pairs are exhausted' } }];\n}\n\nconst chosen = pairs[pick];\nreturn [{ json: {\n  ...base,\n  pairAvailable: true,\n  queueExhausted: false,\n  pairKey: chosen.key,\n  pairIndex: pick,\n  businessCategory: chosen.category,\n  location: chosen.city,\n  exhaustedPairs: exhaustedCount,\n  remainingPairs: pairs.length - exhaustedCount,\n} }];\n"
+      },
+      "id": "39aa54ce-7fa0-5221-a973-501b2baa4640",
+      "name": "Pick next city x category pair",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "36e0dd0a-ae35-5a85-a8b1-cba9f2e645bc",
+              "leftValue": "={{ $json.pairAvailable === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "dcab826d-2185-5822-a340-c3b3a9f68161",
+      "name": "Pair available in queue?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~verified-b2b-leads/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.5",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $('Pick next city x category pair').first().json; const body = { discoverFromOpenStreetMap: true, businessCategory: c.businessCategory, location: c.location, country: c.country, maxLeads: c.maxLeads, onlyOwnDomainEmails: !!c.onlyOwnDomainEmails, excludeRoleBasedEmails: !!c.excludeRoleBasedEmails, enrichCompaniesHouse: true, outputMode: 'one_per_company', includeCompaniesWithoutVerifiedEmail: false }; if (c.onlyNewResults === true) { body.onlyNewResults = true; if (c.dedupeKey) body.dedupeKey = String(c.dedupeKey); } return body; })()) }}",
+        "options": {
+          "timeout": 310000
+        }
+      },
+      "id": "b821f92b-7f46-5169-a051-93eabe190bbb",
+      "name": "Find local businesses & verified emails",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1060,
+        -100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 10000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Keep only MX-verified business emails, one row per company domain,\n// and skip domains already delivered by an earlier run of this workflow.\n// Then update the rotation queue: record the result for this city x category pair,\n// mark the pair exhausted when it returned 0 new leads, and move the cursor on.\nconst VERIFIED = new Set(['mx_verified', 'smtp_verified', 'mx_verified_catch_all']);\nconst pick = $('Pick next city x category pair').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.seenDomains = state.seenDomains || {};\nstate.b2bQueue = state.b2bQueue || { cursor: 0, pairs: {}, history: [] };\nconst q = state.b2bQueue;\nq.pairs = q.pairs || {};\nq.history = q.history || [];\n\nconst stats = { received: 0, noVerifiedEmail: 0, roleExcluded: 0, duplicates: 0 };\nconst byDomain = new Map();\n\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (!r.domain && !r.website && !r.email) continue; // empty placeholder item\n  stats.received++;\n  const domain = String(r.domain || '').toLowerCase().replace(/^www\\./, '').trim();\n  const email = String(r.email || '').toLowerCase().trim();\n  if (!domain || !email || !VERIFIED.has(r.verificationStatus)) { stats.noVerifiedEmail++; continue; }\n  if (pick.excludeRoleBasedEmails && r.emailType === 'role') { stats.roleExcluded++; continue; }\n  if (state.seenDomains[domain]) { stats.duplicates++; continue; }\n  if (byDomain.has(domain)) { stats.duplicates++; continue; }\n\n  const ch = r.companiesHouse || {};\n  const directors = Array.isArray(r.directors) ? r.directors : [];\n  byDomain.set(domain, {\n    companyName: r.companyName || r.pageTitle || domain,\n    email,\n    emailType: r.emailType || '',\n    verificationStatus: r.verificationStatus,\n    spf: r.spfRecord === true ? 'yes' : r.spfRecord === false ? 'no' : '',\n    dmarc: r.dmarcRecord === true ? (r.dmarcPolicy ? 'yes (' + r.dmarcPolicy + ')' : 'yes') : r.dmarcRecord === false ? 'no' : '',\n    otherVerifiedEmails: (r.otherVerifiedEmails || []).map(e => e.email).filter(Boolean).join(', '),\n    website: r.website || '',\n    domain,\n    phone: (r.phones || [])[0] || '',\n    address: r.address || '',\n    linkedin: r.linkedin || '',\n    facebook: r.facebook || '',\n    instagram: r.instagram || '',\n    businessCategory: r.businessCategory || pick.businessCategory || '',\n    city: pick.location || '',\n    companiesHouseNumber: ch.companyNumber || ch.number || '',\n    companiesHouseStatus: ch.status || ch.companyStatus || '',\n    directors: directors.map(d => (typeof d === 'string' ? d : d.name || '')).filter(Boolean).join(', '),\n    emailSourceUrl: r.emailSourceUrl || '',\n    foundAt: new Date().toISOString().slice(0, 10),\n    searchPair: pick.pairKey || '',\n  });\n}\n\nconst rows = [...byDomain.values()];\nfor (const row of rows) state.seenDomains[row.domain] = row.foundAt;\n\n// --- rotation queue update ---\nconst today = new Date().toISOString().slice(0, 10);\nconst minNew = Math.max(1, Number(pick.minNewLeadsPerPair ?? 1) || 1);\nlet pairStatus = '';\nif (pick.pairKey) {\n  const p = q.pairs[pick.pairKey] || { runs: 0, totalNew: 0 };\n  p.runs = (p.runs || 0) + 1;\n  p.lastRun = today;\n  p.lastReceived = stats.received;\n  p.lastNew = rows.length;\n  p.totalNew = (p.totalNew || 0) + rows.length;\n  p.category = pick.businessCategory;\n  p.city = pick.location;\n  // A pair is exhausted when it delivered fewer new leads than the threshold.\n  // Exception: the Actor hit maxLeads and every lead was a duplicate, which means\n  // the pair may still hold unseen companies; keep it for a later lap.\n  const cappedByMaxLeads = stats.received >= (Number(pick.maxLeads) || Infinity) && stats.duplicates > 0;\n  if (rows.length < minNew && !cappedByMaxLeads) { p.exhausted = true; p.exhaustedOn = today; }\n  q.pairs[pick.pairKey] = p;\n  pairStatus = p.exhausted ? 'exhausted' : 'open';\n  const size = Number(pick.queueSize) || 1;\n  q.cursor = ((Number(pick.pairIndex) || 0) + 1) % size;\n  q.history.push({ date: today, pair: pick.pairKey, received: stats.received, newLeads: rows.length, status: pairStatus });\n  if (q.history.length > 104) q.history = q.history.slice(-104);\n}\n\nconst extra = {\n  ...Object.fromEntries(Object.entries(stats).map(([k, v]) => ['stat_' + k, v])),\n  stat_pair: pick.pairKey || '',\n  stat_pairStatus: pairStatus,\n  stat_remainingPairs: Math.max(0, (Number(pick.remainingPairs) || 0) - (pairStatus === 'exhausted' ? 1 : 0)),\n};\nreturn rows.map(row => ({ json: { ...row, ...extra } }));\n"
+      },
+      "id": "3073bfe6-1b74-57b0-a13a-c727de654740",
+      "name": "Filter MX-verified & dedupe by domain",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "0c133213-2cd2-5556-a2af-dac48759d143",
+              "leftValue": "={{ !!$json.email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8ced30c5-4abb-57c0-a8e0-386428ebf880",
+      "name": "Any new leads?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "B2B leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "953c6d3e-bbec-5c32-a2cd-84e42344a56c",
+      "name": "Append new leads to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1840,
+        -220
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Filter MX-verified & dedupe by domain').all().map(i => i.json).filter(r => r.email);\nconst pick = $('Pick next city x category pair').first().json;\nconst state = $getWorkflowStaticData('global');\nconst q = state.b2bQueue || { pairs: {} };\nconst s = rows[0] || {};\nconst esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst lines = rows.slice(0, 15).map(r => '• *' + r.companyName + '* — ' + r.email + (r.phone ? ' · ' + r.phone : '') + (r.directors ? ' · directors: ' + r.directors : ''));\nconst more = rows.length > 15 ? '\\n…and ' + (rows.length - 15) + ' more in the Google Sheet.' : '';\nconst head = rows.length + ' new verified ' + (pick.businessCategory || 'business') + ' leads in ' + (pick.location || 'your area');\nconst foot = 'Searched ' + (pick.businessCategory || '') + ' in ' + (pick.location || '') + ' · checked ' + (s.stat_received || 0) + ' companies · skipped ' + (s.stat_duplicates || 0) + ' already delivered · ' + (s.stat_noVerifiedEmail || 0) + ' without a verified email';\nconst exhausted = Object.values(q.pairs || {}).filter(p => p && p.exhausted).length;\nconst queue = 'Queue: ' + Math.max(0, (Number(pick.queueSize) || 0) - exhausted) + ' of ' + (pick.queueSize || 0) + ' city x category pairs still open' + (s.stat_pairStatus === 'exhausted' ? ' (this pair is now exhausted and will be skipped)' : '');\nconst text = '*' + head + '*\\n' + lines.join('\\n') + more + '\\n_' + foot + '_\\n_' + queue + '_';\nconst html = '<h3>' + esc(head) + '</h3><ul>' + rows.slice(0, 25).map(r => '<li><b>' + esc(r.companyName) + '</b> — ' + esc(r.email) + (r.phone ? ' · ' + esc(r.phone) : '') + '</li>').join('') + '</ul><p>' + esc(foot) + '<br>' + esc(queue) + '</p>';\nreturn [{ json: { subject: head, text, html, newLeads: rows.length } }];\n"
+      },
+      "id": "4d79a58d-925a-522f-a411-af4d02a3c69f",
+      "name": "Build lead digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        -220
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "47fb314d-0195-5fa2-acd9-558d41c008d1",
+      "name": "Post lead digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        2360,
+        -320
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "team@example.com",
+        "subject": "={{ $json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $json.html }}",
+        "options": {}
+      },
+      "id": "3f0b917c-14f9-505c-a388-3d73e62b853c",
+      "name": "Email lead digest",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2360,
+        -120
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "db8022b8-283e-5af7-ae5c-f837b4845d57",
+      "name": "No new leads this week",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        40
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "d89e4338-ca9c-5578-af30-6e8faef1b683",
+      "name": "Queue exhausted: Actor not called",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1060,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule\nRuns automatically on the schedule above. Use **Run manually (test)** to try it once before activating.",
+        "height": 300,
+        "width": 250,
+        "color": 7
+      },
+      "id": "156637ff-8520-5e06-a097-cc6b7fa0c7d0",
+      "name": "Section: schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Settings\nAll settings live here: `targetCategories` and `targetCities` (the rotation queue), country, max leads, `minNewLeadsPerPair`, and `onlyNewResults` / `dedupeKey`.",
+        "height": 300,
+        "width": 250,
+        "color": 7
+      },
+      "id": "d4449a82-7beb-53e8-a779-8a5b3386ce71",
+      "name": "Section: config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Rotation queue\nPicks the next city × category pair that is not exhausted, starting at the saved cursor. If every pair is exhausted, the Actor is skipped.",
+        "height": 300,
+        "width": 520,
+        "color": 7
+      },
+      "id": "1afad319-3368-5703-a9f7-763c14cabde3",
+      "name": "Section: rotation",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        520,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3b. Collect data\nRuns the Mersey Data Actor for the chosen pair. The cost cap in the URL (`maxTotalChargeUsd=0.5`) stops the run if it would cost more.",
+        "height": 250,
+        "width": 260,
+        "color": 7
+      },
+      "id": "097cee8f-7849-58e9-ad97-b6de7c84eae6",
+      "name": "Section: apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1040,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Filter, dedupe & update queue\nKeeps MX-verified emails, one row per domain, skips delivered domains. Marks the pair exhausted if it returned 0 new leads and advances the cursor.",
+        "height": 250,
+        "width": 260,
+        "color": 7
+      },
+      "id": "554446b5-546d-5f83-a1e5-41843f69d825",
+      "name": "Section: logic",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -380
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Deliver\nNew leads go to a Google Sheet (import source for any CRM). Then one digest, with the searched pair and queue status, is posted to Slack and emailed. Delete the channel you do not use.",
+        "height": 210,
+        "width": 800,
+        "color": 7
+      },
+      "id": "da188648-a347-5555-a62b-8c98c9e1212e",
+      "name": "Section: deliver",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**Replace before running:** Google Sheet ID, Slack channel ID, and the email sender/recipient (or delete the Slack or Email node you do not need). Add these headers to the sheet tab **B2B leads**: companyName, email, emailType, verificationStatus, spf, dmarc, otherVerifiedEmails, website, domain, phone, address, linkedin, facebook, instagram, businessCategory, city, companiesHouseNumber, companiesHouseStatus, directors, emailSourceUrl, foundAt, searchPair.",
+        "height": 180,
+        "width": 800,
+        "color": 3
+      },
+      "id": "0a009b6f-6700-5b1c-a10f-21c653517ad6",
+      "name": "Warning: destinations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        330
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Config: categories, cities, rotation & limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: categories, cities, rotation & limits",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: categories, cities, rotation & limits": {
+      "main": [
+        [
+          {
+            "node": "Pick next city x category pair",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick next city x category pair": {
+      "main": [
+        [
+          {
+            "node": "Pair available in queue?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pair available in queue?": {
+      "main": [
+        [
+          {
+            "node": "Find local businesses & verified emails",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Queue exhausted: Actor not called",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find local businesses & verified emails": {
+      "main": [
+        [
+          {
+            "node": "Filter MX-verified & dedupe by domain",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter MX-verified & dedupe by domain": {
+      "main": [
+        [
+          {
+            "node": "Any new leads?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new leads?": {
+      "main": [
+        [
+          {
+            "node": "Append new leads to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No new leads this week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append new leads to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build lead digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build lead digest": {
+      "main": [
+        [
+          {
+            "node": "Post lead digest to Slack",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Email lead digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

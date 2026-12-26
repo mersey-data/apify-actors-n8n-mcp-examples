@@ -1,0 +1,548 @@
+{
+  "name": "Weekly TikTok influencer vetting and scoring to Google Sheets + Slack (Mersey Data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "profilesJson",
+            "value": "[\"tiktok\", \"nba\", \"espn\"]"
+          },
+          {
+            "name": "maxRecentVideos",
+            "value": "12"
+          },
+          {
+            "name": "minFollowers",
+            "value": "1000"
+          },
+          {
+            "name": "maxFollowers",
+            "value": "0"
+          },
+          {
+            "name": "minEngagementRatePct",
+            "value": "2"
+          },
+          {
+            "name": "clientName",
+            "value": ""
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Config: creator shortlist (JSON array) and criteria"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~tiktok-profile-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.2",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"profiles\": {{1.profilesJson}},\n  \"includeRecentVideos\": true,\n  \"includeVideoDetails\": true,\n  \"maxRecentVideos\": {{1.maxRecentVideos}},\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Apify: TikTok profiles + recent videos with details (sync, 300 s)"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{2.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Iterate creator profiles"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "datastore:GetRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{lower(3.username)}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0,
+          "name": "Data store: followers on previous check (empty on first check)"
+        }
+      },
+      "filter": {
+        "name": "Only returned profiles",
+        "conditions": [
+          [
+            {
+              "a": "{{3.username}}",
+              "o": "exist"
+            }
+          ]
+        ]
+      },
+      "onerror": [
+        {
+          "id": 19,
+          "module": "builtin:Resume",
+          "version": 1,
+          "parameters": {},
+          "mapper": {
+            "followers": ""
+          },
+          "metadata": {
+            "designer": {
+              "x": 900,
+              "y": 200,
+              "name": "First check: continue without previous followers"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "videos",
+            "value": "{{length(3.recentVideos)}}"
+          },
+          {
+            "name": "views",
+            "value": "{{map(3.recentVideos; \"views\")}}"
+          },
+          {
+            "name": "avgViews",
+            "value": "{{average(map(3.recentVideos; \"views\"))}}"
+          },
+          {
+            "name": "medianViews",
+            "value": "{{median(map(3.recentVideos; \"views\"))}}"
+          },
+          {
+            "name": "newest",
+            "value": "{{last(sort(map(3.recentVideos; \"postedAt\")))}}"
+          },
+          {
+            "name": "oldest",
+            "value": "{{first(sort(map(3.recentVideos; \"postedAt\")))}}"
+          },
+          {
+            "name": "sponsoredPosts",
+            "value": "{{length(map(3.recentVideos; \"videoId\"; \"isAd\"; true))}}"
+          },
+          {
+            "name": "engagementRatePct",
+            "value": "{{3.recentEngagementRatePct}}"
+          },
+          {
+            "name": "prevFollowers",
+            "value": "{{4.followers}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0,
+          "name": "Video metrics per creator"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "avgToMedianViews",
+            "value": "{{if(5.medianViews > 0; round(5.avgViews / 5.medianViews * 100) / 100; 0)}}"
+          },
+          {
+            "name": "medianViewsToFollowersPct",
+            "value": "{{if(3.followers > 0; round(5.medianViews / 3.followers * 10000) / 100; 0)}}"
+          },
+          {
+            "name": "spanDays",
+            "value": "{{if(5.videos >= 2; (parseDate(substring(5.newest; 0; 10); \"YYYY-MM-DD\") - parseDate(substring(5.oldest; 0; 10); \"YYYY-MM-DD\")) / 86400000; 0)}}"
+          },
+          {
+            "name": "daysSinceLastPost",
+            "value": "{{round((parseDate(formatDate(now; \"YYYY-MM-DD\"); \"YYYY-MM-DD\") - parseDate(substring(5.newest; 0; 10); \"YYYY-MM-DD\")) / 86400000)}}"
+          },
+          {
+            "name": "followerGrowthPct",
+            "value": "{{if(5.prevFollowers > 0; round((3.followers - 5.prevFollowers) / 5.prevFollowers * 1000) / 10; \"\")}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0,
+          "name": "Reach, cadence and growth"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "postsPerWeek",
+            "value": "{{if(6.spanDays > 0; round((5.videos - 1) / 6.spanDays * 70) / 10; \"\")}}"
+          },
+          {
+            "name": "reviewReasons",
+            "value": "{{trim(if(3.privateAccount; \"private account; \"; \"\") + if(5.videos = 0; \"no recent videos; \"; \"\") + if(3.followers < 1.minFollowers; \"below min followers; \"; \"\") + if(parseNumber(1.maxFollowers) > 0 and 3.followers > 1.maxFollowers; \"above max followers; \"; \"\") + if(5.engagementRatePct < 1.minEngagementRatePct; \"engagement below \" + 1.minEngagementRatePct + \"%; \"; \"\") + if(6.daysSinceLastPost > 60; \"inactive 60+ days; \"; \"\") + if(6.avgToMedianViews > 5; \"average views skewed by viral posts; \"; \"\"))}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1800,
+          "y": 0,
+          "name": "Posting cadence and review reasons"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "vettingScore",
+            "value": "{{round(min(5.engagementRatePct / 8; 1) * 40 + min(6.medianViewsToFollowersPct / 20; 1) * 30 + if(6.avgToMedianViews > 0; min(2 / 6.avgToMedianViews; 1) * 20; 0) + if(6.daysSinceLastPost <= 14; 10; if(6.daysSinceLastPost <= 30; 5; 0)))}}"
+          },
+          {
+            "name": "status",
+            "value": "{{if(7.reviewReasons = \"\"; \"SHORTLIST\"; \"REVIEW\")}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2100,
+          "y": 0,
+          "name": "Vetting score 0-100 and status"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "module": "datastore:AddRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{lower(3.username)}}",
+        "overwrite": true,
+        "data": {
+          "username": "{{lower(3.username)}}",
+          "followers": "{{3.followers}}",
+          "checkedAt": "{{formatDate(now; \"YYYY-MM-DD\")}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 2400,
+          "y": 0,
+          "name": "Data store: remember followers for next week"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 3,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "username": "{{3.username}}",
+        "nickname": "{{3.nickname}}",
+        "profileUrl": "{{3.profileUrl}}",
+        "followers": "{{3.followers}}",
+        "verified": "{{3.verified}}",
+        "bio": "{{3.bio}}",
+        "bioLink": "{{3.bioLink}}",
+        "followerGrowthPct": "{{6.followerGrowthPct}}",
+        "videos": "{{5.videos}}",
+        "engagementRatePct": "{{5.engagementRatePct}}",
+        "avgViews": "{{5.avgViews}}",
+        "medianViews": "{{5.medianViews}}",
+        "avgToMedianViews": "{{6.avgToMedianViews}}",
+        "medianViewsToFollowersPct": "{{6.medianViewsToFollowersPct}}",
+        "postsPerWeek": "{{7.postsPerWeek}}",
+        "daysSinceLastPost": "{{6.daysSinceLastPost}}",
+        "sponsoredPosts": "{{5.sponsoredPosts}}",
+        "vettingScore": "{{8.vettingScore}}",
+        "status": "{{8.status}}",
+        "reviewReasons": "{{7.reviewReasons}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2700,
+          "y": 0,
+          "name": "Collect creator scores"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{sort(sort(10.array; \"desc\"; \"vettingScore\"); \"desc\"; \"status\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3000,
+          "y": 0,
+          "name": "Rank creators: SHORTLIST first, then score"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {},
+      "mapper": {
+        "mode": "map",
+        "spreadsheetId": "<GOOGLE_SHEET_ID>",
+        "sheetId": "Creator vetting",
+        "tableFirstRow": "A1:CZ1",
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "insertUnformatted": false,
+        "values": {
+          "0": "{{ifempty(1.clientName; \"\")}}",
+          "1": "{{formatDate(now; \"YYYY-MM-DD\")}}",
+          "2": "{{11.`__IMTINDEX__`}}",
+          "3": "{{11.username}}",
+          "4": "{{11.nickname}}",
+          "5": "{{11.profileUrl}}",
+          "6": "{{11.followers}}",
+          "7": "{{11.followerGrowthPct}}",
+          "8": "{{if(11.verified; \"yes\"; \"no\")}}",
+          "9": "{{11.videos}}",
+          "10": "{{11.engagementRatePct}}",
+          "11": "{{round(11.avgViews)}}",
+          "12": "{{11.medianViews}}",
+          "13": "{{11.avgToMedianViews}}",
+          "14": "{{11.medianViewsToFollowersPct}}",
+          "15": "{{11.postsPerWeek}}",
+          "16": "{{11.daysSinceLastPost}}",
+          "17": "{{11.sponsoredPosts}}",
+          "18": "{{11.vettingScore}}",
+          "19": "{{11.status}}",
+          "20": "{{11.reviewReasons}}",
+          "21": "{{substring(replace(11.bio; newline; \" \"); 0; 200)}}",
+          "22": "{{11.bioLink}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 3300,
+          "y": 0,
+          "name": "Google Sheets: append creator row"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 11,
+        "rowSeparator": "\n",
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "value": "\u2022 {{11.status}} *{{11.username}}* \u2014 score {{11.vettingScore}}, ER {{11.engagementRatePct}}%, median views {{11.medianViews}}, {{11.postsPerWeek}} posts/week, {{11.sponsoredPosts}} sponsored{{if(11.followerGrowthPct != \"\"; \", followers \" + 11.followerGrowthPct + \"%\"; \"\")}}{{if(11.reviewReasons; \" \u00b7 \" + 11.reviewReasons; \"\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3600,
+          "y": 0,
+          "name": "Build summary lines"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "metadata": {
+        "designer": {
+          "x": 3750,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 15,
+              "module": "slack:CreateMessage",
+              "version": 4,
+              "parameters": {},
+              "mapper": {
+                "channelWType": "manualy",
+                "channel": "<SLACK_CHANNEL_ID_OR_NAME>",
+                "text": "*TikTok creator vetting \u2014 {{formatDate(now; \"YYYY-MM-DD\")}}{{if(1.clientName; \" \u00b7 \" + 1.clientName; \"\")}}*\n{{13.text}}\n_Score = engagement 40 + reach 30 + consistency 20 + activity 10. Full table in Google Sheets._",
+                "mrkdwn": true,
+                "parse": false,
+                "unfurl_links": false,
+                "unfurl_media": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3900,
+                  "y": -150,
+                  "name": "Slack: weekly vetting summary"
+                }
+              },
+              "filter": {
+                "name": "Only if creators were returned",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{13.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 16,
+              "module": "google-email:ActionSendEmail",
+              "version": 2,
+              "parameters": {},
+              "mapper": {
+                "to": [
+                  "<DIGEST_RECIPIENT_EMAIL>"
+                ],
+                "cc": [],
+                "bcc": [],
+                "subject": "TikTok creator vetting \u2014 {{formatDate(now; \"YYYY-MM-DD\")}}",
+                "html": "<h3>TikTok creator vetting \u2014 {{formatDate(now; \"YYYY-MM-DD\")}}</h3><p>{{replace(13.text; newline; \"<br>\")}}</p><p>Full table in Google Sheets.</p>",
+                "attachments": []
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3900,
+                  "y": 150,
+                  "name": "Gmail: weekly vetting summary"
+                }
+              },
+              "filter": {
+                "name": "Only if creators were returned",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{13.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 604800
+  }
+}

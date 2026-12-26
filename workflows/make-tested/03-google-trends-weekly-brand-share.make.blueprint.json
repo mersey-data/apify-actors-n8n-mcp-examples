@@ -1,0 +1,535 @@
+{
+  "name": "Weekly competitor Share of Search tracker with Google Trends to Google Sheets + Slack/Email (Mersey Data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "brandsCsv",
+            "value": "Gymshark, Nike, Adidas, Puma, Lululemon"
+          },
+          {
+            "name": "geo",
+            "value": "GB"
+          },
+          {
+            "name": "spikeThresholdPct",
+            "value": "30"
+          },
+          {
+            "name": "dropThresholdPct",
+            "value": "-30"
+          },
+          {
+            "name": "clientName",
+            "value": ""
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Config: your brand first, then competitors (max 5)"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~google-trends-bulk-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.1",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"searchTerms\": [\"{{1.brandsCsv}}\"],\n  \"geos\": [\"{{1.geo}}\"],\n  \"timeRange\": \"today 12-m\",\n  \"includeRelatedQueries\": true,\n  \"includeRegions\": true,\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Apify: compare brands on Google Trends, 12 months weekly (sync, 300 s)"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{2.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Iterate brand reports"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "completePoints",
+            "value": "{{reverse(slice(reverse(3.interestOverTime); if(get(last(3.interestOverTime); \"isPartial\"); 1; 0); 999))}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0,
+          "name": "Drop the partial current week"
+        }
+      },
+      "filter": {
+        "name": "Only reports with data",
+        "conditions": [
+          [
+            {
+              "a": "{{3.status}}",
+              "o": "text:equal",
+              "b": "ok"
+            },
+            {
+              "a": "{{3.searchTerm}}",
+              "o": "exist"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "brand",
+            "value": "{{3.searchTerm}}"
+          },
+          {
+            "name": "market",
+            "value": "{{3.geo}}"
+          },
+          {
+            "name": "latestWeekInterest",
+            "value": "{{get(get(4.completePoints; length(4.completePoints)); \"value\")}}"
+          },
+          {
+            "name": "previousWeekInterest",
+            "value": "{{get(get(4.completePoints; length(4.completePoints) - 1); \"value\")}}"
+          },
+          {
+            "name": "latestDate",
+            "value": "{{get(get(4.completePoints; length(4.completePoints)); \"date\")}}"
+          },
+          {
+            "name": "last4Avg",
+            "value": "{{average(map(slice(4.completePoints; length(4.completePoints) - 4; length(4.completePoints)); \"value\"))}}"
+          },
+          {
+            "name": "prev4Avg",
+            "value": "{{average(map(slice(4.completePoints; length(4.completePoints) - 8; length(4.completePoints) - 4); \"value\"))}}"
+          },
+          {
+            "name": "avgAll",
+            "value": "{{average(map(4.completePoints; \"value\"))}}"
+          },
+          {
+            "name": "topRisingQueries",
+            "value": "{{join(map(slice(3.relatedQueriesRising; 0; 3); \"query\"); \", \")}}"
+          },
+          {
+            "name": "topRegion",
+            "value": "{{3.topRegion}}"
+          },
+          {
+            "name": "trendsUrl",
+            "value": "{{3.googleTrendsUrl}}"
+          },
+          {
+            "name": "series",
+            "value": "{{join(map(4.completePoints; \"value\"); \",\")}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0,
+          "name": "Weekly values per brand"
+        }
+      }
+    },
+    {
+      "id": 6,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 3,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "brand": "{{5.brand}}",
+        "market": "{{5.market}}",
+        "latestWeekInterest": "{{5.latestWeekInterest}}",
+        "previousWeekInterest": "{{5.previousWeekInterest}}",
+        "latestDate": "{{5.latestDate}}",
+        "last4Avg": "{{5.last4Avg}}",
+        "prev4Avg": "{{5.prev4Avg}}",
+        "avgAll": "{{5.avgAll}}",
+        "topRisingQueries": "{{5.topRisingQueries}}",
+        "topRegion": "{{5.topRegion}}",
+        "trendsUrl": "{{5.trendsUrl}}",
+        "series": "{{5.series}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0,
+          "name": "Collect all brands"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "totalLatest",
+            "value": "{{sum(map(6.array; \"latestWeekInterest\"))}}"
+          },
+          {
+            "name": "totalPrevious",
+            "value": "{{sum(map(6.array; \"previousWeekInterest\"))}}"
+          },
+          {
+            "name": "brandsCompared",
+            "value": "{{length(6.array)}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1800,
+          "y": 0,
+          "name": "Category totals for Share of Search"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{sort(6.array; \"desc\"; \"latestWeekInterest\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2100,
+          "y": 0,
+          "name": "Iterate brands (largest demand first)"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "shareOfSearchPct",
+            "value": "{{if(7.totalLatest > 0; round(8.latestWeekInterest / 7.totalLatest * 1000) / 10; 0)}}"
+          },
+          {
+            "name": "previousShareOfSearchPct",
+            "value": "{{if(7.totalPrevious > 0; round(8.previousWeekInterest / 7.totalPrevious * 1000) / 10; 0)}}"
+          },
+          {
+            "name": "wowChangePct",
+            "value": "{{if(8.previousWeekInterest > 0; round((8.latestWeekInterest - 8.previousWeekInterest) / 8.previousWeekInterest * 1000) / 10; 0)}}"
+          },
+          {
+            "name": "fourWeekTrendPct",
+            "value": "{{if(8.prev4Avg > 0; round((8.last4Avg - 8.prev4Avg) / 8.prev4Avg * 1000) / 10; 0)}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2400,
+          "y": 0,
+          "name": "Share of Search and changes"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "shareChangePoints",
+            "value": "{{round((9.shareOfSearchPct - 9.previousShareOfSearchPct) * 10) / 10}}"
+          },
+          {
+            "name": "flag",
+            "value": "{{if(9.wowChangePct >= 1.spikeThresholdPct; \"SPIKE\"; if(9.wowChangePct <= 1.dropThresholdPct; \"DROP\"; \"\"))}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2700,
+          "y": 0,
+          "name": "Flag SPIKE / DROP"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {},
+      "mapper": {
+        "mode": "map",
+        "spreadsheetId": "<GOOGLE_SHEET_ID>",
+        "sheetId": "Share of Search",
+        "tableFirstRow": "A1:CZ1",
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "insertUnformatted": false,
+        "values": {
+          "0": "{{ifempty(1.clientName; \"\")}}",
+          "1": "{{formatDate(now; \"YYYY-MM-DD\")}}",
+          "2": "{{8.`__IMTINDEX__`}}",
+          "3": "{{8.brand}}",
+          "4": "{{8.market}}",
+          "5": "{{substring(8.latestDate; 0; 10)}}",
+          "6": "{{8.latestWeekInterest}}",
+          "7": "{{8.previousWeekInterest}}",
+          "8": "{{9.wowChangePct}}",
+          "9": "{{9.shareOfSearchPct}}",
+          "10": "{{9.previousShareOfSearchPct}}",
+          "11": "{{10.shareChangePoints}}",
+          "12": "{{round(8.last4Avg * 10) / 10}}",
+          "13": "{{9.fourWeekTrendPct}}",
+          "14": "{{10.flag}}",
+          "15": "{{8.topRisingQueries}}",
+          "16": "{{8.topRegion}}",
+          "17": "{{8.trendsUrl}}",
+          "18": "{{7.brandsCompared}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 3000,
+          "y": 0,
+          "name": "Google Sheets: append weekly brand row"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 8,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "idx": "{{8.`__IMTINDEX__`}}",
+        "brand": "{{8.brand}}",
+        "shareOfSearchPct": "{{9.shareOfSearchPct}}",
+        "shareChangePoints": "{{10.shareChangePoints}}",
+        "wowChangePct": "{{9.wowChangePct}}",
+        "flag": "{{10.flag}}",
+        "topRisingQueries": "{{8.topRisingQueries}}",
+        "latestDate": "{{8.latestDate}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3300,
+          "y": 0,
+          "name": "Collect summary rows"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{12.array}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3600,
+          "y": 0,
+          "name": "Iterate summary rows"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 13,
+        "rowSeparator": "\n",
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "value": "\u2022 #{{13.idx}} *{{13.brand}}* \u2014 share {{13.shareOfSearchPct}}% ({{if(13.shareChangePoints > 0; \"+\"; \"\")}}{{13.shareChangePoints}} pts), WoW {{if(13.wowChangePct > 0; \"+\"; \"\")}}{{13.wowChangePct}}% {{if(13.flag; \"*\" + 13.flag + \"*\"; \"\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3900,
+          "y": 0,
+          "name": "Build summary lines"
+        }
+      }
+    },
+    {
+      "id": 15,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "metadata": {
+        "designer": {
+          "x": 4050,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 16,
+              "module": "slack:CreateMessage",
+              "version": 4,
+              "parameters": {},
+              "mapper": {
+                "channelWType": "manualy",
+                "channel": "<SLACK_CHANNEL_ID_OR_NAME>",
+                "text": "*Share of Search \u2014 week of {{substring(get(get(12.array; 1); \"latestDate\"); 0; 10)}} ({{1.geo}}){{if(1.clientName; \" \u00b7 \" + 1.clientName; \"\")}}*\n{{14.text}}\n_SPIKE / DROP = week-over-week change beyond {{1.spikeThresholdPct}}% / {{1.dropThresholdPct}}%. Rising searches for {{get(get(12.array; 1); \"brand\")}}: {{get(get(12.array; 1); \"topRisingQueries\")}}_\n_History in Google Sheets._",
+                "mrkdwn": true,
+                "parse": false,
+                "unfurl_links": false,
+                "unfurl_media": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 4200,
+                  "y": -150,
+                  "name": "Slack: weekly Share of Search summary"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 17,
+              "module": "google-email:ActionSendEmail",
+              "version": 2,
+              "parameters": {},
+              "mapper": {
+                "to": [
+                  "<DIGEST_RECIPIENT_EMAIL>"
+                ],
+                "cc": [],
+                "bcc": [],
+                "subject": "Share of Search \u2014 week of {{substring(get(get(12.array; 1); \"latestDate\"); 0; 10)}} ({{1.geo}})",
+                "html": "<h3>Share of Search \u2014 week of {{substring(get(get(12.array; 1); \"latestDate\"); 0; 10)}} ({{1.geo}})</h3><p>{{replace(14.text; newline; \"<br>\")}}</p><p>History in Google Sheets.</p>",
+                "attachments": []
+              },
+              "metadata": {
+                "designer": {
+                  "x": 4200,
+                  "y": 150,
+                  "name": "Gmail: weekly Share of Search summary"
+                }
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 604800
+  }
+}

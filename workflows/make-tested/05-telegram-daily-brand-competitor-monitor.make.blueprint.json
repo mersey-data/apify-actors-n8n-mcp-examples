@@ -1,0 +1,438 @@
+{
+  "name": "Daily Telegram brand & competitor mention monitor to Slack/Email + Google Sheets (Mersey Data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "channelsJson",
+            "value": "[\"cointelegraph\", \"bitcoinmagazine\"]"
+          },
+          {
+            "name": "keywordsJson",
+            "value": "[\"bitcoin\", \"ETF\"]"
+          },
+          {
+            "name": "excludeKeywordsJson",
+            "value": "[\"giveaway\"]"
+          },
+          {
+            "name": "brandKeyword",
+            "value": "bitcoin"
+          },
+          {
+            "name": "competitorKeyword",
+            "value": "ethereum"
+          },
+          {
+            "name": "lookback",
+            "value": "2 days"
+          },
+          {
+            "name": "maxPostsPerChannel",
+            "value": "50"
+          },
+          {
+            "name": "minViews",
+            "value": "0"
+          },
+          {
+            "name": "clientName",
+            "value": ""
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Config: channels, keywords, brand & competitor"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~telegram-channel-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.1",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"channels\": {{1.channelsJson}},\n  \"mode\": \"posts\",\n  \"keywords\": {{1.keywordsJson}},\n  \"excludeKeywords\": {{1.excludeKeywordsJson}},\n  \"keywordMatch\": \"word\",\n  \"dateFrom\": \"{{1.lookback}}\",\n  \"maxPostsPerChannel\": {{1.maxPostsPerChannel}},\n  \"includeRowsWithoutData\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Apify: recent public Telegram posts matching keywords (sync, 300 s)"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{2.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Iterate matching posts"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "datastore:ExistRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{3.channel + \"/\" + 3.postId}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0,
+          "name": "Data store: post already alerted?"
+        }
+      },
+      "filter": {
+        "name": "Posts only, above minimum views",
+        "conditions": [
+          [
+            {
+              "a": "{{3.recordType}}",
+              "o": "text:equal",
+              "b": "post"
+            },
+            {
+              "a": "{{3.postUrl}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.views}}",
+              "o": "number:greaterorequal",
+              "b": "{{1.minViews}}"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "mentionType",
+            "value": "{{if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.brandKeyword)) and contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.competitorKeyword)); \"brand + competitor\"; if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.brandKeyword)); \"brand\"; if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.competitorKeyword)); \"competitor\"; \"keyword\")))}}"
+          },
+          {
+            "name": "excerpt",
+            "value": "{{substring(replace(ifempty(3.text; ifempty(3.poll.question; \"\")); newline; \" \"); 0; 300)}}"
+          },
+          {
+            "name": "typeOrder",
+            "value": "{{if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.brandKeyword)) and not contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.competitorKeyword)); 0; if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.brandKeyword)); 1; if(contains(lower(ifempty(3.text; \"\") + \" \" + ifempty(3.poll.question; \"\") + \" \" + join(3.matchedKeywords; \" \")); lower(1.competitorKeyword)); 2; 3)))}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0,
+          "name": "Classify mention: brand / competitor / keyword"
+        }
+      },
+      "filter": {
+        "name": "Only posts not alerted before",
+        "conditions": [
+          [
+            {
+              "a": "{{4.exist}}",
+              "o": "boolean:equal",
+              "b": "false"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {},
+      "mapper": {
+        "mode": "map",
+        "spreadsheetId": "<GOOGLE_SHEET_ID>",
+        "sheetId": "Telegram mentions",
+        "tableFirstRow": "A1:CZ1",
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "insertUnformatted": false,
+        "values": {
+          "0": "{{ifempty(1.clientName; \"\")}}",
+          "1": "{{formatDate(now; \"YYYY-MM-DD HH:mm\")}}",
+          "2": "{{3.publishedAt}}",
+          "3": "{{3.channel}}",
+          "4": "{{3.channelTitle}}",
+          "5": "{{3.channelSubscribers}}",
+          "6": "{{3.postUrl}}",
+          "7": "{{5.mentionType}}",
+          "8": "{{join(3.matchedKeywords; \", \")}}",
+          "9": "{{3.views}}",
+          "10": "{{3.reactionsTotal}}",
+          "11": "{{5.excerpt}}",
+          "12": "{{join(slice(3.links; 0; 3); \" \")}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0,
+          "name": "Google Sheets: log new mention"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "datastore:AddRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{3.channel + \"/\" + 3.postId}}",
+        "overwrite": true,
+        "data": {
+          "post": "{{3.channel + \"/\" + 3.postId}}",
+          "alertedAt": "{{formatDate(now; \"YYYY-MM-DD\")}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1800,
+          "y": 0,
+          "name": "Data store: remember alerted post"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 3,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "channel": "{{3.channel}}",
+        "channelTitle": "{{3.channelTitle}}",
+        "postUrl": "{{3.postUrl}}",
+        "views": "{{3.views}}",
+        "mentionType": "{{5.mentionType}}",
+        "excerpt": "{{5.excerpt}}",
+        "typeOrder": "{{5.typeOrder}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2100,
+          "y": 0,
+          "name": "Collect new mentions"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{sort(sort(8.array; \"desc\"; \"views\"); \"asc\"; \"typeOrder\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2400,
+          "y": 0,
+          "name": "Order mentions: brand first, then by views"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 9,
+        "rowSeparator": "\n",
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "value": "\u2022 [{{9.mentionType}}] *{{ifempty(9.channelTitle; 9.channel)}}* \u2014 {{substring(9.excerpt; 0; 160)}} <{{9.postUrl}}|open> ({{9.views}} views)"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2700,
+          "y": 0,
+          "name": "Build alert lines"
+        }
+      },
+      "filter": {
+        "name": "Alert lists up to 15 mentions",
+        "conditions": [
+          [
+            {
+              "a": "{{9.`__IMTINDEX__`}}",
+              "o": "number:lessorequal",
+              "b": "15"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 11,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "metadata": {
+        "designer": {
+          "x": 2850,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 12,
+              "module": "slack:CreateMessage",
+              "version": 4,
+              "parameters": {},
+              "mapper": {
+                "channelWType": "manualy",
+                "channel": "<SLACK_CHANNEL_ID_OR_NAME>",
+                "text": "*{{8.`__IMTAGGLENGTH__`}} new Telegram mention(s){{if(1.clientName; \" \u00b7 \" + 1.clientName; \"\")}}*\n{{10.text}}\n_Lookback {{1.lookback}}. Posts already alerted are skipped. Full log in Google Sheets._",
+                "mrkdwn": true,
+                "parse": false,
+                "unfurl_links": false,
+                "unfurl_media": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3000,
+                  "y": -150,
+                  "name": "Slack: mention alert"
+                }
+              },
+              "filter": {
+                "name": "Only if there are new mentions",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{10.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 13,
+              "module": "google-email:ActionSendEmail",
+              "version": 2,
+              "parameters": {},
+              "mapper": {
+                "to": [
+                  "<DIGEST_RECIPIENT_EMAIL>"
+                ],
+                "cc": [],
+                "bcc": [],
+                "subject": "{{8.`__IMTAGGLENGTH__`}} new Telegram mention(s)",
+                "html": "<h3>{{8.`__IMTAGGLENGTH__`}} new Telegram mention(s)</h3><p>{{replace(10.text; newline; \"<br>\")}}</p><p>Full log in Google Sheets.</p>",
+                "attachments": []
+              },
+              "metadata": {
+                "designer": {
+                  "x": 3000,
+                  "y": 150,
+                  "name": "Gmail: mention alert"
+                }
+              },
+              "filter": {
+                "name": "Only if there are new mentions",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{10.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 86400
+  }
+}
