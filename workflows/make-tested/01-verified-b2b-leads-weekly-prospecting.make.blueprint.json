@@ -1,0 +1,382 @@
+{
+  "name": "Weekly verified B2B lead prospecting: OpenStreetMap to Google Sheets + Slack/Email (Mersey Data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "businessCategory",
+            "value": "dentist"
+          },
+          {
+            "name": "location",
+            "value": "Manchester"
+          },
+          {
+            "name": "country",
+            "value": "United Kingdom"
+          },
+          {
+            "name": "maxLeads",
+            "value": "25"
+          },
+          {
+            "name": "excludeRoleBasedEmails",
+            "value": "false"
+          },
+          {
+            "name": "clientName",
+            "value": ""
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Config: category, city, limits (agency: clientName)"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~verified-b2b-leads/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.5",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"websites\": [],\n  \"discoverFromOpenStreetMap\": true,\n  \"businessCategory\": \"{{1.businessCategory}}\",\n  \"location\": \"{{1.location}}\",\n  \"country\": \"{{1.country}}\",\n  \"maxLeads\": {{1.maxLeads}},\n  \"onlyOwnDomainEmails\": true,\n  \"excludeRoleBasedEmails\": {{1.excludeRoleBasedEmails}},\n  \"enrichCompaniesHouse\": true,\n  \"outputMode\": \"one_per_company\",\n  \"includeCompaniesWithoutVerifiedEmail\": false\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Apify: find local businesses + DNS-verified emails (sync, 300 s)"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{2.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Iterate companies"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "datastore:ExistRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{lower(trim(replace(3.domain; \"www.\"; \"\")))}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0,
+          "name": "Data store: domain already delivered?"
+        }
+      },
+      "filter": {
+        "name": "Verified email only (mx_verified / smtp_verified / mx_verified_catch_all)",
+        "conditions": [
+          [
+            {
+              "a": "{{3.email}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.domain}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.verificationStatus}}",
+              "o": "text:equal",
+              "b": "mx_verified"
+            }
+          ],
+          [
+            {
+              "a": "{{3.email}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.domain}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.verificationStatus}}",
+              "o": "text:equal",
+              "b": "smtp_verified"
+            }
+          ],
+          [
+            {
+              "a": "{{3.email}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.domain}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{3.verificationStatus}}",
+              "o": "text:equal",
+              "b": "mx_verified_catch_all"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {},
+      "mapper": {
+        "mode": "map",
+        "spreadsheetId": "<GOOGLE_SHEET_ID>",
+        "sheetId": "B2B leads",
+        "tableFirstRow": "A1:CZ1",
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "insertUnformatted": false,
+        "values": {
+          "0": "{{ifempty(1.clientName; \"\")}}",
+          "1": "{{formatDate(now; \"YYYY-MM-DD\")}}",
+          "2": "{{ifempty(3.companyName; 3.domain)}}",
+          "3": "{{lower(3.email)}}",
+          "4": "{{3.emailType}}",
+          "5": "{{3.verificationStatus}}",
+          "6": "{{if(3.spfRecord = true; \"yes\"; if(3.spfRecord = false; \"no\"; \"\"))}}",
+          "7": "{{if(3.dmarcRecord = true; \"yes\"; if(3.dmarcRecord = false; \"no\"; \"\"))}}",
+          "8": "{{join(map(3.otherVerifiedEmails; \"email\"); \", \")}}",
+          "9": "{{3.website}}",
+          "10": "{{lower(3.domain)}}",
+          "11": "{{get(3.phones; 1)}}",
+          "12": "{{3.address}}",
+          "13": "{{3.linkedin}}",
+          "14": "{{3.facebook}}",
+          "15": "{{3.instagram}}",
+          "16": "{{ifempty(3.businessCategory; 1.businessCategory)}}",
+          "17": "{{1.location}}",
+          "18": "{{3.companiesHouse.companyNumber}}",
+          "19": "{{3.companiesHouse.status}}",
+          "20": "{{join(3.directors; \", \")}}",
+          "21": "{{3.emailSourceUrl}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0,
+          "name": "Google Sheets: append new lead"
+        }
+      },
+      "filter": {
+        "name": "Only domains not delivered before",
+        "conditions": [
+          [
+            {
+              "a": "{{4.exist}}",
+              "o": "boolean:equal",
+              "b": "false"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "module": "datastore:AddRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{lower(trim(replace(3.domain; \"www.\"; \"\")))}}",
+        "overwrite": true,
+        "data": {
+          "domain": "{{lower(3.domain)}}",
+          "deliveredAt": "{{formatDate(now; \"YYYY-MM-DD\")}}",
+          "client": "{{1.clientName}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0,
+          "name": "Data store: remember delivered domain"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "util:TextAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 3,
+        "rowSeparator": "\n",
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "value": "\u2022 *{{ifempty(3.companyName; 3.domain)}}* \u2014 {{lower(3.email)}}{{if(length(3.phones) > 0; \" \u00b7 \" + get(3.phones; 1); \"\")}}{{if(length(3.directors) > 0; \" \u00b7 directors: \" + join(3.directors; \", \"); \"\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1800,
+          "y": 0,
+          "name": "Build digest lines"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "metadata": {
+        "designer": {
+          "x": 1950,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 9,
+              "module": "slack:CreateMessage",
+              "version": 4,
+              "parameters": {},
+              "mapper": {
+                "channelWType": "manualy",
+                "channel": "<SLACK_CHANNEL_ID_OR_NAME>",
+                "text": "*New verified {{1.businessCategory}} leads in {{1.location}}{{if(1.clientName; \" (\" + 1.clientName + \")\"; \"\")}}*\n{{7.text}}\n_Week of {{formatDate(now; \"YYYY-MM-DD\")}} \u00b7 companies delivered in earlier weeks are skipped \u00b7 full list in Google Sheets_",
+                "mrkdwn": true,
+                "parse": false,
+                "unfurl_links": false,
+                "unfurl_media": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2100,
+                  "y": -150,
+                  "name": "Slack: weekly lead digest"
+                }
+              },
+              "filter": {
+                "name": "Only if there are new leads",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{7.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 10,
+              "module": "google-email:ActionSendEmail",
+              "version": 2,
+              "parameters": {},
+              "mapper": {
+                "to": [
+                  "<DIGEST_RECIPIENT_EMAIL>"
+                ],
+                "cc": [],
+                "bcc": [],
+                "subject": "New verified {{1.businessCategory}} leads in {{1.location}}",
+                "html": "<h3>New verified {{1.businessCategory}} leads in {{1.location}}</h3><p>{{replace(7.text; newline; \"<br>\")}}</p><p>Full list in Google Sheets.</p>",
+                "attachments": []
+              },
+              "metadata": {
+                "designer": {
+                  "x": 2100,
+                  "y": 150,
+                  "name": "Gmail: weekly lead digest"
+                }
+              },
+              "filter": {
+                "name": "Only if there are new leads",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{7.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 604800
+  }
+}

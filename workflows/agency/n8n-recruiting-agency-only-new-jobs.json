@@ -1,0 +1,503 @@
+{
+  "name": "Recruiting agency: new LinkedIn jobs from direct employers, pay only for new jobs (Mersey Data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Weekly LinkedIn hiring-intent radar\n\n### How it works\nA company hiring for a role you sell into signals budget and a current need. Every Monday this workflow searches public LinkedIn job listings from the past week for the roles you choose, with job details (seniority, applicants, industries, closed status).\n\nThe Code node removes closed postings, staffing and recruitment agencies (they hire on behalf of clients, so they are noise for most sales teams), companies on your exclusion list, and jobs already reported in earlier weeks. It then groups the remaining jobs by company and ranks companies with a hiring score: number of new openings, how many of your target roles they cover, and senior titles. One ranked row per company is appended to Google Sheets and a top-10 alert goes to Slack.\n\n### Setup\n1. Create a free Apify account (includes $5 monthly usage) and copy your API token: https://apify.com/mersey-data/linkedin-jobs-scraper?utm_source=n8n&utm_medium=template&utm_campaign=linkedin_jobs_scraper\n2. In n8n create a **Header Auth** credential with Name `Authorization` and Value `Bearer <YOUR_APIFY_TOKEN>`. Select it in **Search LinkedIn jobs from the past week**.\n3. Connect Google Sheets and Slack, then replace the placeholder IDs (red note).\n4. Create a sheet tab **Hiring signals** with headers: weekOf, rank, company, companyUrl, industries, newOpenings, targetRoles, seniorOpenings, hiringScore, locations, latestPosted, avgApplicants, jobTitles, jobUrls, recruiter.\n5. Set roles and location in **Config**, click **Run manually (test)**, check the sheet and Slack.\n\n### Cost cap\nA job with details costs $0.0012. Two roles x 25 jobs cost about $0.06 per week. The URL caps one run at `maxTotalChargeUsd=0.25`.\n\n### Customization\nUse the roles your buyers hire for (for example \"payroll specialist\" if you sell payroll software). Add your own customers to `excludeCompanies`. Use `titleMustContain` to keep only titles with certain words. \n\n### Pay only for new jobs (DRAFT)\n`onlyNewResults` is on and `dedupeKey` is the client name. The Actor returns and charges only jobs not delivered before for that key. Use one `dedupeKey` per client. Not yet tested end to end.",
+        "height": 1000,
+        "width": 660,
+        "color": 1
+      },
+      "id": "a95a3130-6b3d-5acc-af9c-e285ae4581dc",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -720,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 6,
+              "triggerAtMinute": 30
+            }
+          ]
+        }
+      },
+      "id": "e1a4e375-aa78-512f-a321-5a5d247c3127",
+      "name": "Every Monday 06:30",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b363713a-938a-5cd3-a746-03827fab79e9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a0150342-d147-5e1b-ac62-318cb03c4576",
+              "name": "keywords",
+              "value": "registered nurse, care assistant",
+              "type": "string"
+            },
+            {
+              "id": "803b967d-8e3a-5419-a089-4435723385fe",
+              "name": "location",
+              "value": "Manchester, United Kingdom",
+              "type": "string"
+            },
+            {
+              "id": "65471b27-3b25-5b49-a3a4-d50bea92175f",
+              "name": "maxJobsPerSearch",
+              "value": 50,
+              "type": "number"
+            },
+            {
+              "id": "b56ad4ab-49f4-5a4c-a97a-f810957b4082",
+              "name": "agencyKeywords",
+              "value": "recruitment, recruiter, staffing, talent solutions, resourcing, headhunt, hays, reed, michael page, randstad, adecco, robert walters, robert half, manpower, jumpstart, huzzle",
+              "type": "string"
+            },
+            {
+              "id": "5c87ca47-5bb2-5fa4-a296-274049d52aac",
+              "name": "excludeCompanies",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "e8cecf48-ec42-5a7f-a97f-234b23613faf",
+              "name": "titleMustContain",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "c1a2b3c4-0001-4d5e-8f00-000000000001",
+              "name": "dedupeKey",
+              "value": "client-recruiting-a",
+              "type": "string"
+            },
+            {
+              "id": "c1a2b3c4-0002-4d5e-8f00-000000000002",
+              "name": "onlyNewResults",
+              "value": true,
+              "type": "boolean"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "ec577ff2-7172-5434-aff7-121c99b96b16",
+      "name": "Config: roles, location & filters",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/mersey-data~linkedin-jobs-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.25",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ keywords: $('Config: roles, location & filters').first().json.keywords.split(',').map(s => s.trim()).filter(Boolean), location: $('Config: roles, location & filters').first().json.location, maxJobsPerSearch: $('Config: roles, location & filters').first().json.maxJobsPerSearch, datePosted: 'pastWeek', includeDetails: true, includeRowsWithoutData: false, onlyNewResults: $('Config: roles, location & filters').first().json.onlyNewResults === true, dedupeKey: $('Config: roles, location & filters').first().json.dedupeKey }) }}",
+        "options": {
+          "timeout": 310000
+        }
+      },
+      "id": "ecbe15bf-e0d2-5e49-a6db-e7f393a11b06",
+      "name": "Search LinkedIn jobs from the past week (only new jobs)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        560,
+        0
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 10000,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Turn job postings into ranked company-level hiring signals for the sales team.\nconst cfg = $('Config: roles, location & filters').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.seenJobs = state.seenJobs || {};\n\nconst split = s => String(s || '').split(/[\\n,]/).map(x => x.trim().toLowerCase()).filter(Boolean);\nconst agencyWords = split(cfg.agencyKeywords);\nconst excludeCompanies = split(cfg.excludeCompanies);\nconst titleMust = split(cfg.titleMustContain);\n\nconst stats = { received: 0, closed: 0, agencies: 0, excludedCompanies: 0, titleMismatch: 0, alreadySeen: 0 };\nconst companies = new Map();\n\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (!j.jobId && !j.title) continue;\n  stats.received++;\n  if (j.recordType && j.recordType !== 'job') continue;\n  if (j.isClosed === true) { stats.closed++; continue; }\n\n  const company = String(j.companyName || '').trim();\n  if (!company) continue;\n  const companyLc = company.toLowerCase();\n  const industries = String(j.industries || '').toLowerCase();\n  // Agencies are detected by name/industry list, or by phrases in the job description\n  // that show the job is posted on behalf of a client.\n  const desc = String(j.description || '').toLowerCase();\n  const agencyPhrases = ['our client', 'on behalf of our client', 'for our client', 'connect exceptional talent', 'leading recruitment', 'recruitment agency', 'talent partner'];\n  if (agencyWords.some(w => companyLc.includes(w) || industries.includes(w)) || agencyPhrases.some(p => desc.includes(p))) { stats.agencies++; continue; }\n  if (excludeCompanies.some(w => companyLc === w || companyLc.includes(w))) { stats.excludedCompanies++; continue; }\n\n  const title = String(j.title || '');\n  if (titleMust.length && !titleMust.some(w => title.toLowerCase().includes(w))) { stats.titleMismatch++; continue; }\n\n  const jobId = String(j.jobId || j.url || title + '|' + company);\n  if (state.seenJobs[jobId]) { stats.alreadySeen++; continue; }\n  state.seenJobs[jobId] = Date.now();\n\n  const key = String(j.companyUrl || companyLc).toLowerCase().replace(/\\/$/, '');\n  if (!companies.has(key)) companies.set(key, { company, companyUrl: j.companyUrl || '', industries: j.industries || '', jobs: [] });\n  companies.get(key).jobs.push(j);\n}\n\n// Forget job IDs older than 60 days so static data stays small.\nconst cutoff = Date.now() - 60 * 86400000;\nfor (const [id, ts] of Object.entries(state.seenJobs)) if (ts < cutoff) delete state.seenJobs[id];\n\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = [...companies.values()].map(c => {\n  const jobs = c.jobs;\n  const dates = jobs.map(j => j.postedDate).filter(Boolean).sort();\n  const applicants = jobs.map(j => Number(j.applicantsCount)).filter(n => Number.isFinite(n));\n  const roles = [...new Set(jobs.map(j => j.searchKeywords).filter(Boolean))];\n  const senior = jobs.filter(j => /director|head|vp|chief|lead|principal|senior/i.test(String(j.seniorityLevel || '') + ' ' + String(j.title || ''))).length;\n  // Score: volume of new openings, breadth of target roles, seniority, recency.\n  const score = jobs.length * 10 + roles.length * 5 + senior * 3;\n  return {\n    weekOf: today,\n    company: c.company,\n    companyUrl: c.companyUrl,\n    industries: c.industries,\n    newOpenings: jobs.length,\n    targetRoles: roles.join(', '),\n    seniorOpenings: senior,\n    hiringScore: score,\n    locations: [...new Set(jobs.map(j => j.location).filter(Boolean))].slice(0, 5).join(' | '),\n    latestPosted: dates[dates.length - 1] || '',\n    avgApplicants: applicants.length ? Math.round(applicants.reduce((a, b) => a + b, 0) / applicants.length) : '',\n    jobTitles: [...new Set(jobs.map(j => j.title))].slice(0, 8).join(' | '),\n    jobUrls: jobs.map(j => j.url).filter(Boolean).slice(0, 5).join(' '),\n    recruiter: [...new Set(jobs.map(j => j.recruiterName).filter(Boolean))].slice(0, 3).join(', '),\n  };\n}).sort((a, b) => b.hiringScore - a.hiringScore || b.newOpenings - a.newOpenings);\n\nrows.forEach((r, i) => { r.rank = i + 1; });\nreturn rows.map(r => ({ json: { ...r, ...Object.fromEntries(Object.entries(stats).map(([k, v]) => ['stat_' + k, v])) } }));\n"
+      },
+      "id": "3980d622-a0e5-513f-afbf-4fc28fc2e890",
+      "name": "Filter agencies & closed jobs, rank companies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        840,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "2c7e4f29-ef2d-5cc5-a4b0-f96949a1eff6",
+              "leftValue": "={{ !!$json.company }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9b3e179f-bc29-598d-a4d3-f438a76d8a94",
+      "name": "Any new hiring signals?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1120,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Hiring signals",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {
+          "handlingExtraData": "ignoreIt"
+        }
+      },
+      "id": "fb31814b-1477-5a47-ae15-07295eeef050",
+      "name": "Append ranked companies to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        1400,
+        -120
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const rows = $('Filter agencies & closed jobs, rank companies').all().map(i => i.json).filter(r => r.company);\nconst cfg = $('Config: roles, location & filters').first().json;\nconst s = rows[0] || {};\nconst top = rows.slice(0, 10);\nconst lines = top.map(r => r.rank + '. *' + r.company + '* — ' + r.newOpenings + ' new opening' + (r.newOpenings === 1 ? '' : 's') + ' (' + (r.jobTitles || '') + ')' + (r.companyUrl ? ' <' + r.companyUrl + '|' + 'LinkedIn' + '>' : ''));\nconst totalJobs = rows.reduce((a, r) => a + r.newOpenings, 0);\nconst text = '*Hiring-intent radar: ' + rows.length + ' companies posted ' + totalJobs + ' new ' + (cfg.keywords || '') + ' jobs in ' + (cfg.location || '') + '*\\n'\n  + lines.join('\\n')\n  + '\\n_Filtered out: ' + (s.stat_agencies || 0) + ' agency posts, ' + (s.stat_closed || 0) + ' closed, ' + (s.stat_alreadySeen || 0) + ' already reported._';\nreturn [{ json: { text, companies: rows.length, newJobs: totalJobs } }];\n"
+      },
+      "id": "4ca2d52c-f44e-54cf-a04b-866d30137866",
+      "name": "Build sales alert",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1680,
+        -120
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_SLACK_CHANNEL_ID",
+          "mode": "id"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "a89db647-4e07-59ce-a046-d44777e4a18c",
+      "name": "Post hiring signals to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1960,
+        -120
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "71b00e47-37af-564b-ab56-508cf61104b7",
+      "name": "No new hiring signals this week",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1400,
+        140
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule\nRuns automatically on the schedule above. Use **Run manually (test)** to try it once before activating.",
+        "height": 300,
+        "width": 250,
+        "color": 7
+      },
+      "id": "a29a38a3-b73d-562b-a57a-1d227b6642d7",
+      "name": "Section: schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Settings\nEvery value you normally change lives in this one node: target roles, location, jobs per search, agency names to drop.",
+        "height": 300,
+        "width": 260,
+        "color": 7
+      },
+      "id": "00efc492-4846-5fe4-aebb-311cdd64e9f2",
+      "name": "Section: config",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Collect data\nRuns the Mersey Data Actor and returns its dataset rows. The cost cap in the URL (`maxTotalChargeUsd=0.25`) stops the run if it would cost more.",
+        "height": 300,
+        "width": 270,
+        "color": 7
+      },
+      "id": "fa2ce0c5-1573-5bcf-ab50-6c2d5e0fdadb",
+      "name": "Section: apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        540,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Filter, score & dedupe\nDrops closed jobs, staffing agencies and companies you exclude, ignores jobs already reported, groups the rest by company and ranks companies by hiring score.",
+        "height": 300,
+        "width": 280,
+        "color": 7
+      },
+      "id": "e66d475c-517b-52b1-a83e-f4d776f6981b",
+      "name": "Section: logic",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Deliver\nOne ranked row per hiring company goes to Google Sheets, then a top-10 alert is posted to the sales team in Slack.",
+        "height": 320,
+        "width": 840,
+        "color": 7
+      },
+      "id": "4043ca77-7f3d-5e4b-a667-c47b870873be",
+      "name": "Section: deliver",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        -470
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**Replace before running:** Google Sheet ID and Slack channel ID. Add the column headers listed in the **Overview** note to the sheet tab **Hiring signals**.",
+        "height": 180,
+        "width": 840,
+        "color": 3
+      },
+      "id": "241beb73-4e5e-5b56-a82b-3a4fc3b2eeda",
+      "name": "Warning: destinations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1380,
+        330
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 06:30": {
+      "main": [
+        [
+          {
+            "node": "Config: roles, location & filters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: roles, location & filters",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: roles, location & filters": {
+      "main": [
+        [
+          {
+            "node": "Search LinkedIn jobs from the past week (only new jobs)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter agencies & closed jobs, rank companies": {
+      "main": [
+        [
+          {
+            "node": "Any new hiring signals?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new hiring signals?": {
+      "main": [
+        [
+          {
+            "node": "Append ranked companies to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No new hiring signals this week",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append ranked companies to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Build sales alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build sales alert": {
+      "main": [
+        [
+          {
+            "node": "Post hiring signals to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search LinkedIn jobs from the past week (only new jobs)": {
+      "main": [
+        [
+          {
+            "node": "Filter agencies & closed jobs, rank companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

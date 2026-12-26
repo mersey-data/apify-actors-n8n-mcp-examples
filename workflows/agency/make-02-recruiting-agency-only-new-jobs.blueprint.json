@@ -1,0 +1,820 @@
+{
+  "name": "Recruiting agency: new LinkedIn jobs from direct employers, pay only for new jobs (Mersey Data)",
+  "flow": [
+    {
+      "id": 1,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "keywordsJson",
+            "value": "[\"registered nurse\", \"care assistant\"]"
+          },
+          {
+            "name": "location",
+            "value": "Manchester, United Kingdom"
+          },
+          {
+            "name": "maxJobsPerSearch",
+            "value": "50"
+          },
+          {
+            "name": "excludeCompanies",
+            "value": ""
+          },
+          {
+            "name": "clientName",
+            "value": "client-recruiting-a"
+          },
+          {
+            "name": "dedupeKey",
+            "value": "client-recruiting-a"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 0,
+          "y": 0,
+          "name": "Config: roles (JSON array), location, limits"
+        }
+      }
+    },
+    {
+      "id": 2,
+      "module": "http:MakeRequest",
+      "version": 4,
+      "parameters": {
+        "authenticationType": "noAuth",
+        "tlsType": ""
+      },
+      "mapper": {
+        "url": "https://api.apify.com/v2/acts/mersey-data~linkedin-jobs-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=0.25",
+        "method": "post",
+        "headers": [
+          {
+            "name": "Authorization",
+            "value": "Bearer <YOUR_APIFY_TOKEN>"
+          },
+          {
+            "name": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "qs": [],
+        "parseResponse": true,
+        "stopOnHttpError": true,
+        "timeout": "300",
+        "allowRedirects": true,
+        "shareCookies": false,
+        "requestCompressedContent": true,
+        "contentType": "json",
+        "inputMethod": "jsonString",
+        "jsonStringBodyContent": "{\n  \"keywords\": {{1.keywordsJson}},\n  \"location\": \"{{1.location}}\",\n  \"maxJobsPerSearch\": {{1.maxJobsPerSearch}},\n  \"datePosted\": \"pastWeek\",\n  \"includeDetails\": true,\n  \"includeRowsWithoutData\": false,\n  \"onlyNewResults\": true,\n  \"dedupeKey\": \"{{1.dedupeKey}}\"\n}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 300,
+          "y": 0,
+          "name": "Apify: LinkedIn jobs from the past week, only new jobs (sync, 300 s)"
+        }
+      }
+    },
+    {
+      "id": 3,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{2.data}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 600,
+          "y": 0,
+          "name": "Iterate jobs"
+        }
+      }
+    },
+    {
+      "id": 4,
+      "module": "datastore:ExistRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{3.jobId}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 900,
+          "y": 0,
+          "name": "Data store: job already reported? (only open jobs from direct employers)"
+        }
+      },
+      "filter": {
+        "name": "Open jobs from direct employers only",
+        "conditions": [
+          [
+            {
+              "a": "{{3.recordType}}",
+              "o": "text:equal",
+              "b": "job"
+            },
+            {
+              "a": "{{3.isClosed}}",
+              "o": "boolean:notequal",
+              "b": "true"
+            },
+            {
+              "a": "{{3.companyName}}",
+              "o": "exist"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "recruit"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "recruit"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "staffing"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "staffing"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "talent solutions"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "talent solutions"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "talent partner"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "talent partner"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "resourcing"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "resourcing"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "headhunt"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "headhunt"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "hays"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "hays"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "reed"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "reed"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "michael page"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "michael page"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "randstad"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "randstad"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "adecco"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "adecco"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "robert walters"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "robert walters"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "robert half"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "robert half"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "manpower"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "manpower"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "jumpstart"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "jumpstart"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "huzzle"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "huzzle"
+            },
+            {
+              "a": "{{lower(3.companyName)}}",
+              "o": "text:notcontain",
+              "b": "humcap"
+            },
+            {
+              "a": "{{lower(3.industries)}}",
+              "o": "text:notcontain",
+              "b": "humcap"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "our client"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "on behalf of"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "for our client"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "leading recruitment"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "recruitment agency"
+            },
+            {
+              "a": "{{lower(3.description)}}",
+              "o": "text:notcontain",
+              "b": "talent partner"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 5,
+      "module": "datastore:AddRecord",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "key": "{{3.jobId}}",
+        "overwrite": true,
+        "data": {
+          "jobId": "{{3.jobId}}",
+          "company": "{{3.companyName}}",
+          "reportedAt": "{{formatDate(now; \"YYYY-MM-DD\")}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 1200,
+          "y": 0,
+          "name": "Data store: remember job"
+        }
+      },
+      "filter": {
+        "name": "Only new jobs",
+        "conditions": [
+          [
+            {
+              "a": "{{4.exist}}",
+              "o": "boolean:equal",
+              "b": "false"
+            }
+          ]
+        ]
+      }
+    },
+    {
+      "id": 6,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 3,
+        "groupBy": "{{lower(ifempty(3.companyUrl; 3.companyName))}}",
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "jobId": "{{3.jobId}}",
+        "title": "{{3.title}}",
+        "companyName": "{{3.companyName}}",
+        "companyUrl": "{{3.companyUrl}}",
+        "industries": "{{3.industries}}",
+        "location": "{{3.location}}",
+        "postedDate": "{{3.postedDate}}",
+        "applicantsCount": "{{3.applicantsCount}}",
+        "seniorityLevel": "{{3.seniorityLevel}}",
+        "searchKeywords": "{{3.searchKeywords}}",
+        "url": "{{3.url}}",
+        "recruiterName": "{{3.recruiterName}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1500,
+          "y": 0,
+          "name": "Group new jobs by company"
+        }
+      }
+    },
+    {
+      "id": 7,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{sort(6.array; \"desc\"; \"postedDate\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 1800,
+          "y": 0,
+          "name": "Iterate this company's new jobs (newest first)"
+        }
+      }
+    },
+    {
+      "id": 8,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "isSenior",
+            "value": "{{if(contains(lower(7.seniorityLevel + \" \" + 7.title); \"director\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"head\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"vp\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"chief\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"lead\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"principal\") or contains(lower(7.seniorityLevel + \" \" + 7.title); \"senior\"); 1; 0)}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2100,
+          "y": 0,
+          "name": "Flag senior titles"
+        }
+      }
+    },
+    {
+      "id": 9,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 7,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "jobId": "{{7.jobId}}",
+        "title": "{{7.title}}",
+        "companyName": "{{7.companyName}}",
+        "companyUrl": "{{7.companyUrl}}",
+        "industries": "{{7.industries}}",
+        "location": "{{7.location}}",
+        "postedDate": "{{7.postedDate}}",
+        "applicantsCount": "{{7.applicantsCount}}",
+        "searchKeywords": "{{7.searchKeywords}}",
+        "url": "{{7.url}}",
+        "recruiterName": "{{7.recruiterName}}",
+        "isSenior": "{{8.isSenior}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2400,
+          "y": 0,
+          "name": "Collect company jobs + senior flags"
+        }
+      }
+    },
+    {
+      "id": 10,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "companyKey",
+            "value": "{{6.key}}"
+          },
+          {
+            "name": "company",
+            "value": "{{get(get(9.array; 1); \"companyName\")}}"
+          },
+          {
+            "name": "companyUrl",
+            "value": "{{get(get(9.array; 1); \"companyUrl\")}}"
+          },
+          {
+            "name": "industries",
+            "value": "{{get(get(9.array; 1); \"industries\")}}"
+          },
+          {
+            "name": "newOpenings",
+            "value": "{{length(9.array)}}"
+          },
+          {
+            "name": "targetRoles",
+            "value": "{{join(deduplicate(map(9.array; \"searchKeywords\")); \", \")}}"
+          },
+          {
+            "name": "roleCount",
+            "value": "{{length(deduplicate(map(9.array; \"searchKeywords\")))}}"
+          },
+          {
+            "name": "seniorOpenings",
+            "value": "{{sum(map(9.array; \"isSenior\"))}}"
+          },
+          {
+            "name": "locations",
+            "value": "{{join(slice(deduplicate(map(9.array; \"location\")); 0; 5); \" | \")}}"
+          },
+          {
+            "name": "latestPosted",
+            "value": "{{get(get(9.array; 1); \"postedDate\")}}"
+          },
+          {
+            "name": "avgApplicants",
+            "value": "{{round(average(map(9.array; \"applicantsCount\")))}}"
+          },
+          {
+            "name": "jobTitles",
+            "value": "{{join(slice(deduplicate(map(9.array; \"title\")); 0; 8); \" | \")}}"
+          },
+          {
+            "name": "jobUrls",
+            "value": "{{join(slice(map(9.array; \"url\"); 0; 5); \" \")}}"
+          },
+          {
+            "name": "recruiter",
+            "value": "{{join(slice(deduplicate(map(9.array; \"recruiterName\")); 0; 3); \", \")}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 2700,
+          "y": 0,
+          "name": "Company hiring metrics"
+        }
+      }
+    },
+    {
+      "id": 11,
+      "module": "util:SetVariables",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "variables": [
+          {
+            "name": "hiringScore",
+            "value": "{{10.newOpenings * 10 + 10.roleCount * 5 + 10.seniorOpenings * 3}}"
+          }
+        ],
+        "scope": "roundtrip"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3000,
+          "y": 0,
+          "name": "Hiring score = openings x10 + roles x5 + senior x3"
+        }
+      }
+    },
+    {
+      "id": 12,
+      "module": "builtin:BasicAggregator",
+      "version": 1,
+      "parameters": {
+        "feeder": 6,
+        "stopIfEmpty": true
+      },
+      "mapper": {
+        "companyKey": "{{10.companyKey}}",
+        "company": "{{10.company}}",
+        "companyUrl": "{{10.companyUrl}}",
+        "industries": "{{10.industries}}",
+        "newOpenings": "{{10.newOpenings}}",
+        "targetRoles": "{{10.targetRoles}}",
+        "seniorOpenings": "{{10.seniorOpenings}}",
+        "hiringScore": "{{11.hiringScore}}",
+        "locations": "{{10.locations}}",
+        "latestPosted": "{{10.latestPosted}}",
+        "avgApplicants": "{{10.avgApplicants}}",
+        "jobTitles": "{{10.jobTitles}}",
+        "jobUrls": "{{10.jobUrls}}",
+        "recruiter": "{{10.recruiter}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3300,
+          "y": 0,
+          "name": "Collect ranked companies"
+        }
+      }
+    },
+    {
+      "id": 13,
+      "module": "builtin:BasicFeeder",
+      "version": 1,
+      "parameters": {},
+      "mapper": {
+        "array": "{{sort(12.array; \"desc\"; \"hiringScore\")}}"
+      },
+      "metadata": {
+        "designer": {
+          "x": 3600,
+          "y": 0,
+          "name": "Rank companies by hiring score"
+        }
+      }
+    },
+    {
+      "id": 14,
+      "module": "google-sheets:addRow",
+      "version": 2,
+      "parameters": {},
+      "mapper": {
+        "mode": "map",
+        "spreadsheetId": "<GOOGLE_SHEET_ID>",
+        "sheetId": "Hiring signals",
+        "tableFirstRow": "A1:CZ1",
+        "insertDataOption": "INSERT_ROWS",
+        "valueInputOption": "USER_ENTERED",
+        "insertUnformatted": false,
+        "values": {
+          "0": "{{ifempty(1.clientName; \"\")}}",
+          "1": "{{formatDate(now; \"YYYY-MM-DD\")}}",
+          "2": "{{13.`__IMTINDEX__`}}",
+          "3": "{{13.company}}",
+          "4": "{{13.companyUrl}}",
+          "5": "{{13.industries}}",
+          "6": "{{13.newOpenings}}",
+          "7": "{{13.targetRoles}}",
+          "8": "{{13.seniorOpenings}}",
+          "9": "{{13.hiringScore}}",
+          "10": "{{13.locations}}",
+          "11": "{{13.latestPosted}}",
+          "12": "{{13.avgApplicants}}",
+          "13": "{{13.jobTitles}}",
+          "14": "{{13.jobUrls}}",
+          "15": "{{13.recruiter}}"
+        }
+      },
+      "metadata": {
+        "designer": {
+          "x": 3900,
+          "y": 0,
+          "name": "Google Sheets: append ranked company"
+        }
+      }
+    },
+    {
+      "id": 16,
+      "module": "builtin:BasicRouter",
+      "version": 1,
+      "parameters": {},
+      "metadata": {
+        "designer": {
+          "x": 4050,
+          "y": 0
+        }
+      },
+      "routes": [
+        {
+          "flow": [
+            {
+              "id": 15,
+              "module": "util:TextAggregator",
+              "version": 1,
+              "parameters": {
+                "feeder": 13,
+                "rowSeparator": "\n",
+                "stopIfEmpty": true
+              },
+              "mapper": {
+                "value": "\u2022 #{{13.`__IMTINDEX__`}} *{{13.company}}* \u2014 {{13.newOpenings}} new opening(s): {{13.jobTitles}} (score {{13.hiringScore}}) {{13.companyUrl}}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 4200,
+                  "y": 0,
+                  "name": "Build top-10 alert lines"
+                }
+              },
+              "filter": {
+                "name": "Top 10 only",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{13.`__IMTINDEX__`}}",
+                      "o": "number:lessorequal",
+                      "b": "10"
+                    }
+                  ]
+                ]
+              }
+            },
+            {
+              "id": 17,
+              "module": "slack:CreateMessage",
+              "version": 4,
+              "parameters": {},
+              "mapper": {
+                "channelWType": "manualy",
+                "channel": "<SLACK_CHANNEL_ID_OR_NAME>",
+                "text": "*{{12.`__IMTAGGLENGTH__`}} companies with new hiring signals this week{{if(1.clientName; \" (\" + 1.clientName + \")\"; \"\")}}* \u2014 top targets:\n{{15.text}}\n_Recruitment agencies and jobs reported in earlier weeks are excluded. Full ranking in Google Sheets._",
+                "mrkdwn": true,
+                "parse": false,
+                "unfurl_links": false,
+                "unfurl_media": false
+              },
+              "metadata": {
+                "designer": {
+                  "x": 4500,
+                  "y": -150,
+                  "name": "Slack: weekly hiring-signal alert"
+                }
+              },
+              "filter": {
+                "name": "Only if there are new signals",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{15.text}}",
+                      "o": "exist"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "flow": [
+            {
+              "id": 18,
+              "module": "http:MakeRequest",
+              "version": 4,
+              "parameters": {
+                "authenticationType": "noAuth",
+                "tlsType": ""
+              },
+              "mapper": {
+                "url": "https://api.hubapi.com/crm/v3/objects/companies",
+                "method": "post",
+                "headers": [
+                  {
+                    "name": "Authorization",
+                    "value": "Bearer <YOUR_HUBSPOT_PRIVATE_APP_TOKEN>"
+                  },
+                  {
+                    "name": "Content-Type",
+                    "value": "application/json"
+                  }
+                ],
+                "qs": [],
+                "parseResponse": true,
+                "stopOnHttpError": false,
+                "timeout": "60",
+                "allowRedirects": true,
+                "shareCookies": false,
+                "requestCompressedContent": true,
+                "contentType": "json",
+                "inputMethod": "jsonString",
+                "jsonStringBodyContent": "{\n  \"properties\": {\n    \"name\": \"{{13.company}}\",\n    \"description\": \"Hiring signal {{formatDate(now; \"YYYY-MM-DD\")}}: {{13.newOpenings}} new openings ({{13.targetRoles}}), score {{13.hiringScore}}. {{13.jobUrls}}\",\n    \"linkedin_company_page\": \"{{13.companyUrl}}\"\n  }\n}"
+              },
+              "metadata": {
+                "designer": {
+                  "x": 4500,
+                  "y": 150,
+                  "name": "HubSpot (optional): create company with hiring signal"
+                }
+              },
+              "filter": {
+                "name": "Top 10 only (optional route: delete if you do not use HubSpot)",
+                "conditions": [
+                  [
+                    {
+                      "a": "{{13.`__IMTINDEX__`}}",
+                      "o": "number:lessorequal",
+                      "b": "10"
+                    }
+                  ]
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "metadata": {
+    "instant": false,
+    "version": 1,
+    "scenario": {
+      "roundtrips": 1,
+      "maxErrors": 3,
+      "autoCommit": true,
+      "autoCommitTriggerLast": true,
+      "sequential": true,
+      "slots": null,
+      "confidential": false,
+      "dataloss": false,
+      "dlq": false,
+      "freshVariables": false
+    },
+    "designer": {
+      "orphans": []
+    },
+    "notes": []
+  },
+  "scheduling": {
+    "type": "indefinitely",
+    "interval": 604800
+  }
+}
