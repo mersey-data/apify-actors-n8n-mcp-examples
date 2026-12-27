@@ -1,0 +1,1378 @@
+{
+  "name": "Multi-client B2B sales pipeline for agencies (Mersey Data)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Multi-client B2B sales pipeline for agencies\n\n### How it works\nSales, lead-gen and automation agencies serve 10-30 clients, each with own targets. This workflow runs the whole client list every Monday from one master Google Sheet tab **Clients** (columns listed in the red note).\n\nIt loops over active clients one by one. For each client it picks the next city × category pair from that client's own rotation queue (exhausted pairs are skipped), runs the Mersey Data **Verified B2B Leads** Actor, and keeps MX-verified leads not delivered to that client before. If the client has hiring_keywords, it also runs **LinkedIn Jobs Scraper**, removes agencies and closed jobs, and ranks companies by hiring score. Each Actor call is capped by max_charge_usd.\n\nResults are appended to the client's tab (or spreadsheet) with client_id and client_name. Each client gets its own summary on Slack or email, and the agency gets one master digest with per-client results and estimated spend.\n\n### Setup\n1. Get your Apify API token: https://apify.com/mersey-data/verified-b2b-leads?utm_source=n8n&utm_medium=template&utm_campaign=verified_b2b_leads and https://apify.com/mersey-data/linkedin-jobs-scraper?utm_source=n8n&utm_medium=template&utm_campaign=linkedin_jobs_scraper\n2. Create a **Header Auth** credential with Name `Authorization` and Value `Bearer <YOUR_APIFY_TOKEN>`; select it in both Apify nodes.\n3. Connect Google Sheets, Slack and SMTP, and replace the placeholder IDs (red note).\n4. Create the **Clients** and result tabs (headers in red note); one row per client.\n5. Set agency defaults in **Config**, click **Run manually (test)**.\n\n### Cost cap\n`max_charge_usd` per client caps each Actor run (default $0.50). B2B leads cost $0.008 each; LinkedIn jobs with details $0.0012 each.\n\n### Customization\nLeave target_category empty to run LinkedIn only, or hiring_keywords empty for leads only. `onlyNewResults` skips already delivered leads and jobs before charging; `dedupeKeyPrefix` separates clients. Keep about 25 leads per client so runs finish within the 300 s sync limit. Contact businesses in line with GDPR/PECR.",
+        "height": 1100,
+        "width": 660,
+        "color": 1
+      },
+      "id": "dfbcf0d9-4c57-579b-a5b3-411705495b0c",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -760,
+        -720
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1,
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 7,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "85bb8e8e-39b5-52b7-afb6-6d69fecfcf5d",
+      "name": "Every Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        -100
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "b363713a-938a-5cd3-a746-03827fab79e9",
+      "name": "Run manually (test)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        100
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "bb3fbf0c-8274-5439-a8c6-1c0daed3a47e",
+              "name": "country",
+              "value": "United Kingdom",
+              "type": "string"
+            },
+            {
+              "id": "466bc793-ccf7-5155-a3ae-5abba2d57b0b",
+              "name": "defaultLinkedInLocation",
+              "value": "United Kingdom",
+              "type": "string"
+            },
+            {
+              "id": "302f92f5-8988-588e-a7af-0fa787381c4e",
+              "name": "defaultMaxLeads",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "0b93715f-92c3-5dc6-a044-161631eab67d",
+              "name": "defaultMaxJobsPerSearch",
+              "value": 25,
+              "type": "number"
+            },
+            {
+              "id": "d9004254-7c11-56ee-aa34-1dd3bfc5f850",
+              "name": "defaultMaxChargeUsd",
+              "value": 0.5,
+              "type": "number"
+            },
+            {
+              "id": "dd2260a2-3d8b-5bd1-aadb-b9c77485d3ad",
+              "name": "minNewLeadsPerPair",
+              "value": 1,
+              "type": "number"
+            },
+            {
+              "id": "2cbc3e00-a986-582e-ac8f-7b70d32fb669",
+              "name": "agencyKeywords",
+              "value": "recruitment, recruiter, staffing, talent solutions, resourcing, headhunt, hays, reed, michael page, randstad, adecco, robert walters, robert half, manpower, jumpstart, huzzle",
+              "type": "string"
+            },
+            {
+              "id": "4780ebe8-6b1b-5d84-ad1b-87bdaf594110",
+              "name": "resultsSpreadsheetId",
+              "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+              "type": "string"
+            },
+            {
+              "id": "5ddc9475-d8b4-5bad-a9a5-3dbfb87802eb",
+              "name": "defaultLeadsTab",
+              "value": "B2B leads",
+              "type": "string"
+            },
+            {
+              "id": "69f98229-348e-5ab6-abb9-38cbd4ee4461",
+              "name": "defaultHiringTab",
+              "value": "Hiring signals",
+              "type": "string"
+            },
+            {
+              "id": "4af1ed29-e65a-5e69-a754-6311712e02cc",
+              "name": "agencySlackChannel",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "5bf11185-1f92-5a4a-af6f-2c8fbcb4ed43",
+              "name": "agencyReportEmail",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "9f6336a2-a399-548d-a5bb-39527c9ebd54",
+              "name": "onlyNewResults",
+              "value": false,
+              "type": "boolean"
+            },
+            {
+              "id": "0cebe798-f2df-546b-ae59-91ad88b9eb6d",
+              "name": "dedupeKeyPrefix",
+              "value": "n8n-agency",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dfd5edab-0906-5cc7-aa64-94e31027e606",
+      "name": "Config: agency defaults",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        280,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "REPLACE_WITH_GOOGLE_SHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Clients",
+          "mode": "name"
+        },
+        "options": {}
+      },
+      "id": "5958a440-950d-5aa9-a788-8495d4d1f4d1",
+      "name": "Read Clients sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        540,
+        0
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Read the master \"Clients\" sheet, keep active clients, normalise their settings\n// and start a fresh run ledger for the agency digest.\nconst cfg = $('Config: agency defaults').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.agency = state.agency || { clients: {} };\nstate.agency.clients = state.agency.clients || {};\n\nconst truthy = v => v === true || ['yes', 'y', 'true', '1', 'active', 'x'].includes(String(v ?? '').trim().toLowerCase());\nconst split = s => Array.isArray(s) ? s.map(x => String(x).trim()).filter(Boolean) : String(s ?? '').split(/[\\n,;]/).map(x => x.trim()).filter(Boolean);\nconst slug = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');\nconst num = (v, d) => { const n = Number(String(v ?? '').replace(/[^0-9.\\-]/g, '')); return Number.isFinite(n) && String(v ?? '').trim() !== '' ? n : d; };\n\n// Accept column names in any case, with spaces or underscores.\nconst pick = (row, ...names) => {\n  const keys = Object.keys(row);\n  for (const name of names) {\n    const want = name.replace(/[\\s_]/g, '').toLowerCase();\n    const k = keys.find(kk => kk.replace(/[\\s_]/g, '').toLowerCase() === want);\n    if (k !== undefined && String(row[k] ?? '').trim() !== '') return row[k];\n  }\n  return '';\n};\n\nconst runStartedAt = new Date().toISOString();\nconst out = [];\nconst seenIds = new Set();\nfor (const item of $input.all()) {\n  const row = item.json || {};\n  const name = String(pick(row, 'client_name', 'client', 'name')).trim();\n  let id = String(pick(row, 'client_id', 'id')).trim() || slug(name);\n  if (!id && !name) continue; // empty row\n  if (!truthy(pick(row, 'active'))) continue;\n  if (seenIds.has(id)) id = id + '-' + (seenIds.size + 1);\n  seenIds.add(id);\n\n  const categories = split(pick(row, 'target_category', 'target_categories', 'businessCategory'));\n  const cities = split(pick(row, 'target_cities', 'cities'));\n  const hiring = split(pick(row, 'hiring_keywords', 'keywords'));\n  const cap = Math.max(0.01, num(pick(row, 'max_charge_usd', 'max_charge'), num(cfg.defaultMaxChargeUsd, 0.5)));\n  const dest = String(pick(row, 'sheet_id_or_tab', 'sheet', 'tab')).trim();\n  const isSheetId = /^[A-Za-z0-9_-]{25,}$/.test(dest) && !/\\s/.test(dest);\n\n  out.push({ json: {\n    client_id: id,\n    client_name: name || id,\n    runB2B: categories.length > 0 && cities.length > 0,\n    runLinkedIn: hiring.length > 0,\n    categories,\n    cities,\n    hiringKeywords: hiring,\n    location: String(pick(row, 'location') || cfg.defaultLinkedInLocation || '').trim(),\n    country: String(pick(row, 'country') || cfg.country || 'United Kingdom').trim(),\n    maxChargeUsd: cap,\n    maxLeads: Math.max(1, num(pick(row, 'max_leads'), num(cfg.defaultMaxLeads, 25))),\n    maxJobsPerSearch: Math.max(1, num(pick(row, 'max_jobs_per_search'), num(cfg.defaultMaxJobsPerSearch, 25))),\n    destinationSheetId: isSheetId ? dest : String(cfg.resultsSpreadsheetId || '').trim(),\n    leadsTab: isSheetId || !dest ? String(cfg.defaultLeadsTab || 'B2B leads') : dest,\n    hiringTab: isSheetId || !dest ? String(cfg.defaultHiringTab || 'Hiring signals') : dest + ' hiring',\n    slackChannel: String(pick(row, 'slack_channel')).trim(),\n    reportEmail: String(pick(row, 'report_email')).trim(),\n    dedupeKey: (String(cfg.dedupeKeyPrefix || 'n8n-agency').trim() + '-' + slug(id)).slice(0, 60),\n    onlyNewResults: cfg.onlyNewResults === true || String(cfg.onlyNewResults).toLowerCase() === 'true',\n    runStartedAt,\n    activeClients: 0,\n  } });\n}\nfor (const o of out) o.json.activeClients = out.length;\n\nstate.agencyRun = { runStartedAt, activeClients: out.length, clients: {} };\nfor (const o of out) {\n  state.agencyRun.clients[o.json.client_id] = {\n    client_id: o.json.client_id, client_name: o.json.client_name, maxChargeUsd: o.json.maxChargeUsd,\n    b2b: { ran: false }, linkedin: { ran: false }, newLeads: 0, hiringCompanies: 0, estSpendUsd: 0, notes: [],\n  };\n}\nreturn out;\n"
+      },
+      "id": "489d75bc-e7b4-5c2d-a3e4-abf8bf963c72",
+      "name": "Keep active clients & start run ledger",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "13928304-b9fe-5cab-a315-4b33bf75fcbc",
+      "name": "Loop over clients",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        1060,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Per-client city x category rotation for B2B leads.\n// Each client has its own queue (cursor + exhausted pairs) in workflow memory,\n// keyed by client_id, so clients never share or block each other's rotation.\nconst client = $input.first().json;\nconst cfg = $('Config: agency defaults').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.agency = state.agency || { clients: {} };\nstate.agency.clients[client.client_id] = state.agency.clients[client.client_id] || {};\nconst cs = state.agency.clients[client.client_id];\ncs.queue = cs.queue || { cursor: 0, pairs: {} };\nconst q = cs.queue;\n\nconst norm = s => String(s).toLowerCase().replace(/\\s+/g, ' ').trim();\nconst pairs = [];\nconst seen = new Set();\nfor (const category of client.categories || []) for (const city of client.cities || []) {\n  const key = norm(category) + '|' + norm(city);\n  if (!seen.has(key)) { seen.add(key); pairs.push({ key, category, city }); }\n}\n\nconst ledger = state.agencyRun && state.agencyRun.clients[client.client_id];\nlet result = { pairAvailable: false, queueExhausted: false, queueSize: pairs.length };\nif (client.runB2B && pairs.length) {\n  const start = ((Number(q.cursor) || 0) % pairs.length + pairs.length) % pairs.length;\n  let pick = -1;\n  for (let i = 0; i < pairs.length; i++) {\n    const idx = (start + i) % pairs.length;\n    const p = q.pairs[pairs[idx].key];\n    if (!(p && p.exhausted)) { pick = idx; break; }\n  }\n  if (pick >= 0) {\n    result = { ...result, pairAvailable: true, pairKey: pairs[pick].key, pairIndex: pick, businessCategory: pairs[pick].category, b2bCity: pairs[pick].city };\n  } else {\n    result.queueExhausted = true;\n    if (ledger) ledger.notes.push('B2B queue exhausted: all city x category pairs used; add cities or categories');\n  }\n}\nif (ledger) ledger.pair = result.pairKey || '';\nreturn [{ json: { ...client, ...result, minNewLeadsPerPair: Number(cfg.minNewLeadsPerPair ?? 1) || 1 } }];\n"
+      },
+      "id": "f7286687-4284-5590-a3d7-ec8a50db5e40",
+      "name": "Pick next city x category pair for client",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "23aef395-cef0-5743-a242-d4b9c0d2970b",
+              "leftValue": "={{ $json.runB2B === true && $json.pairAvailable === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b682dc81-0d04-5301-acb3-ba74846579ab",
+      "name": "Run B2B leads for client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.apify.com/v2/acts/mersey-data~verified-b2b-leads/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=' + ($('Pick next city x category pair for client').first().json.maxChargeUsd || 0.5) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $('Pick next city x category pair for client').first().json; const body = { discoverFromOpenStreetMap: true, businessCategory: c.businessCategory, location: c.b2bCity, country: c.country, maxLeads: c.maxLeads, onlyOwnDomainEmails: true, excludeRoleBasedEmails: false, enrichCompaniesHouse: true, outputMode: 'one_per_company', includeCompaniesWithoutVerifiedEmail: false }; if (c.onlyNewResults === true) { body.onlyNewResults = true; if (c.dedupeKey) body.dedupeKey = String(c.dedupeKey); } return body; })()) }}",
+        "options": {
+          "timeout": 310000
+        }
+      },
+      "id": "946eedc7-c998-546f-a670-f1a1a060242e",
+      "name": "Find verified B2B leads for client",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1840,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 10000,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// B2B leads for one client: keep MX-verified emails, one row per company domain,\n// skip domains already delivered to THIS client, update the client's rotation queue,\n// returns only the new lead rows.\nconst VERIFIED = new Set(['mx_verified', 'smtp_verified', 'mx_verified_catch_all']);\nconst PRICE_PER_LEAD = 0.008;\nconst client = $('Pick next city x category pair for client').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.agency = state.agency || { clients: {} };\nconst cs = state.agency.clients[client.client_id] = state.agency.clients[client.client_id] || {};\ncs.seenDomains = cs.seenDomains || {};\ncs.queue = cs.queue || { cursor: 0, pairs: {} };\nconst ledger = state.agencyRun.clients[client.client_id];\n\nconst stats = { received: 0, noVerifiedEmail: 0, duplicates: 0, errors: 0 };\nconst byDomain = new Map();\nlet errorMessage = '';\nfor (const item of $input.all()) {\n  const r = item.json || {};\n  if (r.error && !r.domain && !r.email) { stats.errors++; errorMessage = String(r.error.message || r.error).slice(0, 200); continue; }\n  if (!r.domain && !r.website && !r.email) continue;\n  stats.received++;\n  const domain = String(r.domain || '').toLowerCase().replace(/^www\\./, '').trim();\n  const email = String(r.email || '').toLowerCase().trim();\n  if (!domain || !email || !VERIFIED.has(r.verificationStatus)) { stats.noVerifiedEmail++; continue; }\n  if (cs.seenDomains[domain] || byDomain.has(domain)) { stats.duplicates++; continue; }\n  const ch = r.companiesHouse || {};\n  const directors = Array.isArray(r.directors) ? r.directors : [];\n  byDomain.set(domain, {\n    client_id: client.client_id,\n    client_name: client.client_name,\n    companyName: r.companyName || r.pageTitle || domain,\n    email,\n    emailType: r.emailType || '',\n    verificationStatus: r.verificationStatus,\n    spf: r.spfRecord === true ? 'yes' : r.spfRecord === false ? 'no' : '',\n    dmarc: r.dmarcRecord === true ? (r.dmarcPolicy ? 'yes (' + r.dmarcPolicy + ')' : 'yes') : r.dmarcRecord === false ? 'no' : '',\n    otherVerifiedEmails: (r.otherVerifiedEmails || []).map(e => e.email).filter(Boolean).join(', '),\n    website: r.website || '',\n    domain,\n    phone: (r.phones || [])[0] || '',\n    address: r.address || '',\n    linkedin: r.linkedin || '',\n    businessCategory: r.businessCategory || client.businessCategory || '',\n    city: client.b2bCity || '',\n    companiesHouseNumber: ch.companyNumber || ch.number || '',\n    companiesHouseStatus: ch.status || ch.companyStatus || '',\n    directors: directors.map(d => (typeof d === 'string' ? d : d.name || '')).filter(Boolean).join(', '),\n    emailSourceUrl: r.emailSourceUrl || '',\n    foundAt: new Date().toISOString().slice(0, 10),\n    searchPair: client.pairKey || '',\n  });\n}\nconst rows = [...byDomain.values()];\nconst today = new Date().toISOString().slice(0, 10);\nfor (const row of rows) cs.seenDomains[row.domain] = today;\n\n// Rotation update (only when the Actor answered without an error).\nlet pairStatus = '';\nif (client.pairKey && !stats.errors) {\n  const q = cs.queue;\n  const p = q.pairs[client.pairKey] || { runs: 0, totalNew: 0 };\n  p.runs++;\n  p.lastRun = today;\n  p.lastReceived = stats.received;\n  p.lastNew = rows.length;\n  p.totalNew += rows.length;\n  const cappedByMaxLeads = stats.received >= (Number(client.maxLeads) || Infinity) && stats.duplicates > 0;\n  if (rows.length < Math.max(1, Number(client.minNewLeadsPerPair) || 1) && !cappedByMaxLeads) { p.exhausted = true; p.exhaustedOn = today; }\n  q.pairs[client.pairKey] = p;\n  pairStatus = p.exhausted ? 'exhausted' : 'open';\n  q.cursor = ((Number(client.pairIndex) || 0) + 1) % (Number(client.queueSize) || 1);\n}\n\nconst estSpend = Math.round(stats.received * PRICE_PER_LEAD * 1000) / 1000;\nledger.b2b = { ran: true, pair: client.pairKey || '', received: stats.received, newLeads: rows.length, duplicates: stats.duplicates, pairStatus, estSpendUsd: estSpend, error: errorMessage };\nledger.newLeads = rows.length;\nledger.estSpendUsd = Math.round((ledger.estSpendUsd + estSpend) * 1000) / 1000;\nif (errorMessage) ledger.notes.push('B2B run failed: ' + errorMessage);\nif (pairStatus === 'exhausted') ledger.notes.push('Pair ' + client.pairKey + ' exhausted, next week uses the next pair');\nledger.topLeads = rows.slice(0, 10).map(r => ({ companyName: r.companyName, email: r.email, phone: r.phone }));\n\n// Only lead rows are returned. With no new leads the node returns nothing and\n// \"alwaysOutputData\" passes one empty item on, so the loop still continues.\n// Only the documented sheet columns are returned (fixed order, no internal fields).\nconst COLS = [\"client_id\", \"client_name\", \"companyName\", \"email\", \"emailType\", \"verificationStatus\", \"spf\", \"dmarc\", \"otherVerifiedEmails\", \"website\", \"domain\", \"phone\", \"address\", \"linkedin\", \"businessCategory\", \"city\", \"companiesHouseNumber\", \"companiesHouseStatus\", \"directors\", \"emailSourceUrl\", \"foundAt\", \"searchPair\"];\nreturn rows.map(r => ({ json: Object.fromEntries(COLS.map(c => [c, r[c] ?? ''])) }));\n"
+      },
+      "id": "b693ef9a-d172-523a-a154-123478394992",
+      "name": "Filter client B2B leads & update rotation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2100,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {},
+      "id": "b93bc5e4-71e2-527a-a14e-892737ccd37c",
+      "name": "Skip B2B for this client",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1840,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "1369f55e-8828-55e1-ac49-518e79125a9b",
+              "leftValue": "={{ !!$json.email }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a773408e-817e-53a9-a661-071e1de589e8",
+      "name": "Any new B2B leads for client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2360,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Pick next city x category pair for client').item.json.destinationSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Pick next city x category pair for client').item.json.leadsTab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "9404b891-8f4f-54c9-aac7-364e40943710",
+      "name": "Append client B2B leads to client tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        2620,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "58e133c1-2c96-500e-a184-49f91440481a",
+              "leftValue": "={{ $('Pick next city x category pair for client').first().json.runLinkedIn === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "486324e6-f888-55a7-a165-2087d76a5904",
+      "name": "Run LinkedIn hiring signals for client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2880,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.apify.com/v2/acts/mersey-data~linkedin-jobs-scraper/run-sync-get-dataset-items?format=json&clean=true&timeout=300&maxTotalChargeUsd=' + ($('Pick next city x category pair for client').first().json.maxChargeUsd || 0.5) }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify((() => { const c = $('Pick next city x category pair for client').first().json; const body = { keywords: c.hiringKeywords, location: c.location, maxJobsPerSearch: c.maxJobsPerSearch, datePosted: 'pastWeek', includeDetails: true, includeRowsWithoutData: false }; if (c.onlyNewResults === true) { body.onlyNewResults = true; if (c.dedupeKey) body.dedupeKey = String(c.dedupeKey); } return body; })()) }}",
+        "options": {
+          "timeout": 310000
+        }
+      },
+      "id": "242c111e-6331-5cb0-a22b-d24cda7c3258",
+      "name": "Search LinkedIn jobs for client",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3140,
+        100
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "REPLACE_WITH_YOUR_APIFY_HEADER_AUTH_CREDENTIAL_ID",
+          "name": "Apify API token (Header Auth)"
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 10000,
+      "alwaysOutputData": true,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// LinkedIn hiring signals for one client: drop closed jobs, staffing agencies and\n// jobs already reported to THIS client, group by company and rank by hiring score.\n// Returns only ranked company rows.\nconst PRICE_PER_DETAILED_JOB = 0.0012;\nconst client = $('Pick next city x category pair for client').first().json;\nconst cfg = $('Config: agency defaults').first().json;\nconst state = $getWorkflowStaticData('global');\nstate.agency = state.agency || { clients: {} };\nconst cs = state.agency.clients[client.client_id] = state.agency.clients[client.client_id] || {};\ncs.seenJobs = cs.seenJobs || {};\nconst ledger = state.agencyRun.clients[client.client_id];\n\nconst split = s => String(s || '').split(/[\\n,]/).map(x => x.trim().toLowerCase()).filter(Boolean);\nconst agencyWords = split(cfg.agencyKeywords);\nconst agencyPhrases = ['our client', 'on behalf of our client', 'for our client', 'leading recruitment', 'recruitment agency', 'talent partner'];\n\nconst stats = { received: 0, closed: 0, agencies: 0, alreadySeen: 0, errors: 0 };\nlet errorMessage = '';\nconst companies = new Map();\nconst now = Date.now();\nfor (const item of $input.all()) {\n  const j = item.json || {};\n  if (j.error && !j.jobId && !j.title) { stats.errors++; errorMessage = String(j.error.message || j.error).slice(0, 200); continue; }\n  if (!j.jobId && !j.title) continue;\n  stats.received++;\n  if (j.recordType && j.recordType !== 'job') continue;\n  if (j.isClosed === true) { stats.closed++; continue; }\n  const company = String(j.companyName || '').trim();\n  if (!company) continue;\n  const companyLc = company.toLowerCase();\n  const industries = String(j.industries || '').toLowerCase();\n  const desc = String(j.description || '').toLowerCase();\n  if (agencyWords.some(w => companyLc.includes(w) || industries.includes(w)) || agencyPhrases.some(p => desc.includes(p))) { stats.agencies++; continue; }\n  const jobId = String(j.jobId || j.url || j.title + '|' + company);\n  if (cs.seenJobs[jobId]) { stats.alreadySeen++; continue; }\n  cs.seenJobs[jobId] = now;\n  const key = String(j.companyUrl || companyLc).toLowerCase().replace(/\\/$/, '');\n  if (!companies.has(key)) companies.set(key, { company, companyUrl: j.companyUrl || '', industries: j.industries || '', jobs: [] });\n  companies.get(key).jobs.push(j);\n}\nconst cutoff = now - 60 * 86400000;\nfor (const [id, ts] of Object.entries(cs.seenJobs)) if (ts < cutoff) delete cs.seenJobs[id];\n\nconst today = new Date().toISOString().slice(0, 10);\nconst rows = [...companies.values()].map(c => {\n  const jobs = c.jobs;\n  const dates = jobs.map(j => j.postedDate).filter(Boolean).sort();\n  const roles = [...new Set(jobs.map(j => j.searchKeywords).filter(Boolean))];\n  const senior = jobs.filter(j => /director|head|vp|chief|lead|principal|senior/i.test(String(j.seniorityLevel || '') + ' ' + String(j.title || ''))).length;\n  return {\n    client_id: client.client_id,\n    client_name: client.client_name,\n    weekOf: today,\n    company: c.company,\n    companyUrl: c.companyUrl,\n    industries: c.industries,\n    newOpenings: jobs.length,\n    targetRoles: roles.join(', '),\n    seniorOpenings: senior,\n    hiringScore: jobs.length * 10 + roles.length * 5 + senior * 3,\n    locations: [...new Set(jobs.map(j => j.location).filter(Boolean))].slice(0, 5).join(' | '),\n    latestPosted: dates[dates.length - 1] || '',\n    jobTitles: [...new Set(jobs.map(j => j.title))].slice(0, 8).join(' | '),\n    jobUrls: jobs.map(j => j.url).filter(Boolean).slice(0, 5).join(' '),\n  };\n}).sort((a, b) => b.hiringScore - a.hiringScore || b.newOpenings - a.newOpenings);\nrows.forEach((r, i) => { r.rank = i + 1; });\n\nconst estSpend = Math.round(stats.received * PRICE_PER_DETAILED_JOB * 1000) / 1000;\nledger.linkedin = { ran: true, received: stats.received, agencies: stats.agencies, alreadySeen: stats.alreadySeen, companies: rows.length, estSpendUsd: estSpend, error: errorMessage };\nledger.hiringCompanies = rows.length;\nledger.estSpendUsd = Math.round((ledger.estSpendUsd + estSpend) * 1000) / 1000;\nif (errorMessage) ledger.notes.push('LinkedIn run failed: ' + errorMessage);\nledger.linkedinRows = rows.slice(0, 10).map(r => ({ rank: r.rank, company: r.company, newOpenings: r.newOpenings, jobTitles: r.jobTitles }));\n\n// Only company rows are returned; empty output is passed on by alwaysOutputData.\n// Only the documented sheet columns are returned (fixed order, no internal fields).\nconst COLS = [\"client_id\", \"client_name\", \"weekOf\", \"rank\", \"company\", \"companyUrl\", \"industries\", \"newOpenings\", \"targetRoles\", \"seniorOpenings\", \"hiringScore\", \"locations\", \"latestPosted\", \"jobTitles\", \"jobUrls\"];\nreturn rows.map(r => ({ json: Object.fromEntries(COLS.map(c => [c, r[c] ?? ''])) }));\n"
+      },
+      "id": "b5adbc28-123f-58f7-af09-7d7baebde917",
+      "name": "Rank client hiring companies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3400,
+        100
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {},
+      "id": "70c99416-f870-57fd-ab8b-0b9112a1f9ad",
+      "name": "Skip LinkedIn for this client",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3140,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bc536736-79f0-550d-ac58-3710501eb5eb",
+              "leftValue": "={{ !!$json.company }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c7ea1fdd-b19f-583f-a057-969fb36491c9",
+      "name": "Any new hiring companies for client?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3660,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "={{ $('Pick next city x category pair for client').item.json.destinationSheetId }}",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "={{ $('Pick next city x category pair for client').item.json.hiringTab }}",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": []
+        },
+        "options": {}
+      },
+      "id": "37e0f867-b254-5358-a767-0521b75f994e",
+      "name": "Append client hiring companies to client tab",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        3920,
+        100
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "REPLACE_WITH_YOUR_GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Build this client's weekly summary from the run ledger and decide where to send it.\nconst client = $('Pick next city x category pair for client').first().json;\nconst cfg = $('Config: agency defaults').first().json;\nconst state = $getWorkflowStaticData('global');\nconst L = state.agencyRun.clients[client.client_id];\nL.done = true;\n\nconst esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst parts = [];\nif (L.b2b.ran) parts.push(L.newLeads + ' new verified lead' + (L.newLeads === 1 ? '' : 's') + ' (' + (L.b2b.pair || '').replace('|', ' in ') + ')');\nelse if (client.runB2B && client.queueExhausted) parts.push('B2B queue exhausted');\nif (L.linkedin.ran) parts.push(L.hiringCompanies + ' compan' + (L.hiringCompanies === 1 ? 'y' : 'ies') + ' hiring');\nconst head = client.client_name + ': ' + (parts.join(', ') || 'nothing scheduled this week');\n\nconst leadLines = (L.topLeads || []).map(r => '• *' + r.companyName + '* — ' + r.email + (r.phone ? ' · ' + r.phone : ''));\nconst hireLines = (L.linkedinRows || []).slice(0, 10).map(r => r.rank + '. *' + r.company + '* — ' + r.newOpenings + ' new opening' + (r.newOpenings === 1 ? '' : 's') + (r.jobTitles ? ' (' + r.jobTitles.split(' | ').slice(0, 3).join(', ') + ')' : ''));\nconst moreLeads = L.newLeads > 10 ? '\\n…and ' + (L.newLeads - 10) + ' more leads in the sheet.' : '';\nconst spend = 'Estimated Actor spend for this client: $' + L.estSpendUsd.toFixed(3) + ' (cap $' + Number(client.maxChargeUsd).toFixed(2) + ' per Actor run)';\nconst notes = L.notes.length ? '\\n_' + L.notes.join(' · ') + '_' : '';\n\nlet text = '*' + head + '*';\nif (leadLines.length) text += '\\n*New verified leads*\\n' + leadLines.join('\\n') + moreLeads;\nif (hireLines.length) text += '\\n*Companies hiring*\\n' + hireLines.join('\\n');\ntext += '\\n_' + spend + '_' + notes;\n\nlet html = '<h3>' + esc(head) + '</h3>';\nif (leadLines.length) html += '<p><b>New verified leads</b></p><ul>' + (L.topLeads || []).map(r => '<li><b>' + esc(r.companyName) + '</b> — ' + esc(r.email) + (r.phone ? ' · ' + esc(r.phone) : '') + '</li>').join('') + '</ul>';\nif (hireLines.length) html += '<p><b>Companies hiring</b></p><ol>' + (L.linkedinRows || []).map(r => '<li><b>' + esc(r.company) + '</b> — ' + r.newOpenings + ' new opening(s)</li>').join('') + '</ol>';\nhtml += '<p>' + esc(spend) + '</p>' + (L.notes.length ? '<p><i>' + esc(L.notes.join(' · ')) + '</i></p>' : '');\n\nconst slackChannel = client.slackChannel || String(cfg.agencySlackChannel || '').trim();\nconst reportEmail = client.reportEmail || String(cfg.agencyReportEmail || '').trim();\nL.slackChannel = slackChannel;\nL.reportEmail = reportEmail;\nreturn [{ json: { client_id: client.client_id, client_name: client.client_name, subject: head, text, html, slackChannel, reportEmail, sendSlack: !!slackChannel, sendEmail: !!reportEmail, newLeads: L.newLeads, hiringCompanies: L.hiringCompanies, estSpendUsd: L.estSpendUsd } }];\n"
+      },
+      "id": "e98c9997-7daf-5019-a81b-49896e38c155",
+      "name": "Build client summary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4180,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ae53be56-02d9-5705-a935-f1e1edc8a841",
+              "leftValue": "={{ $json.sendSlack === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "d09e81e2-ae0c-5eba-aa8a-d66e6fd9b764",
+      "name": "Send client summary to Slack?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4440,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Build client summary').first().json.slackChannel }}",
+          "mode": "id"
+        },
+        "text": "={{ $('Build client summary').first().json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "9087274d-1fd1-560a-adb1-e9d67044ec20",
+      "name": "Post client summary to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        4700,
+        60
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "5f44bd2b-4646-5276-a24d-15606b7bff23",
+              "leftValue": "={{ $('Build client summary').first().json.sendEmail === true }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "b4a785a9-9905-5dca-adc0-781ac4fc5664",
+      "name": "Email client summary?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        4960,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "={{ $('Build client summary').first().json.reportEmail }}",
+        "subject": "={{ $('Build client summary').first().json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $('Build client summary').first().json.html }}",
+        "options": {}
+      },
+      "id": "18733a1f-1d16-5f4b-a6d3-4255a2e1a5f6",
+      "name": "Email client summary",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        5220,
+        60
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "// Agency master digest: one line per active client plus the estimated spend.\nconst state = $getWorkflowStaticData('global');\nconst run = state.agencyRun || { clients: {}, activeClients: 0 };\nconst cfg = $('Config: agency defaults').first().json;\nconst clients = Object.values(run.clients || {});\nconst esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');\nconst today = new Date().toISOString().slice(0, 10);\n\nlet leads = 0, companies = 0, spend = 0, runs = 0;\nconst lines = clients.map(c => {\n  leads += c.newLeads || 0;\n  companies += c.hiringCompanies || 0;\n  spend += c.estSpendUsd || 0;\n  runs += (c.b2b && c.b2b.ran ? 1 : 0) + (c.linkedin && c.linkedin.ran ? 1 : 0);\n  const bits = [];\n  if (c.b2b && c.b2b.ran) bits.push((c.newLeads || 0) + ' leads' + (c.b2b.pair ? ' [' + c.b2b.pair.replace('|', ' in ') + ']' : ''));\n  if (c.linkedin && c.linkedin.ran) bits.push((c.hiringCompanies || 0) + ' hiring companies');\n  if (!c.done) bits.push('not processed');\n  const warn = c.notes && c.notes.length ? ' ⚠ ' + c.notes.join('; ') : '';\n  return '• *' + c.client_name + '* — ' + (bits.join(', ') || 'nothing scheduled') + ' · ~$' + (c.estSpendUsd || 0).toFixed(3) + ' of $' + Number(c.maxChargeUsd || 0).toFixed(2) + ' cap' + warn;\n});\nspend = Math.round(spend * 1000) / 1000;\nconst head = 'Agency weekly pipeline ' + today + ': ' + clients.length + ' active client' + (clients.length === 1 ? '' : 's') + ', ' + leads + ' new leads, ' + companies + ' hiring companies';\nconst foot = runs + ' Actor runs · estimated spend ~$' + spend.toFixed(3) + ' (leads $0.008 each, detailed LinkedIn jobs $0.0012 each; exact charges are in Apify Console)';\nconst text = '*' + head + '*\\n' + (lines.join('\\n') || 'No active clients in the Clients sheet.') + '\\n_' + foot + '_';\nconst html = '<h3>' + esc(head) + '</h3><ul>' + clients.map(c => '<li><b>' + esc(c.client_name) + '</b>: ' + (c.newLeads || 0) + ' leads, ' + (c.hiringCompanies || 0) + ' hiring companies, ~$' + (c.estSpendUsd || 0).toFixed(3) + (c.notes && c.notes.length ? ' — ' + esc(c.notes.join('; ')) : '') + '</li>').join('') + '</ul><p>' + esc(foot) + '</p>';\n\n// Keep a short history of weekly totals for the agency.\nstate.agency = state.agency || { clients: {} };\nstate.agency.history = state.agency.history || [];\nstate.agency.history.push({ date: today, clients: clients.length, leads, companies, estSpendUsd: spend });\nif (state.agency.history.length > 104) state.agency.history = state.agency.history.slice(-104);\n\nreturn [{ json: { subject: head, text, html, clients: clients.length, newLeads: leads, hiringCompanies: companies, estSpendUsd: spend, actorRuns: runs, agencySlackChannel: String(cfg.agencySlackChannel || '').trim(), agencyReportEmail: String(cfg.agencyReportEmail || '').trim() } }];\n"
+      },
+      "id": "f0507f95-e93c-52ed-a6df-d63a4c436354",
+      "name": "Build agency master digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1320,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "bb9ce583-1551-5f26-a760-1942070211d9",
+              "leftValue": "={{ !!$json.agencySlackChannel }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bf34973b-fdce-50c8-a0b9-a2545e337ba6",
+      "name": "Agency Slack digest configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1580,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "value": "={{ $('Build agency master digest').first().json.agencySlackChannel }}",
+          "mode": "id"
+        },
+        "text": "={{ $('Build agency master digest').first().json.text }}",
+        "otherOptions": {
+          "mrkdwn": true
+        }
+      },
+      "id": "0706110d-0581-5d88-a25f-6a0814f1ae85",
+      "name": "Post agency digest to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1840,
+        -360
+      ],
+      "credentials": {
+        "slackApi": {
+          "id": "REPLACE_WITH_YOUR_SLACK_CREDENTIAL_ID",
+          "name": "Slack account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "09c4f0f7-bac1-50c4-a278-3c7b03921935",
+              "leftValue": "={{ !!$('Build agency master digest').first().json.agencyReportEmail }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "bcec3747-4f67-5c3b-a967-05a7bf309eb4",
+      "name": "Agency email digest configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2100,
+        -260
+      ]
+    },
+    {
+      "parameters": {
+        "fromEmail": "alerts@example.com",
+        "toEmail": "={{ $('Build agency master digest').first().json.agencyReportEmail }}",
+        "subject": "={{ $('Build agency master digest').first().json.subject }}",
+        "emailFormat": "html",
+        "html": "={{ $('Build agency master digest').first().json.html }}",
+        "options": {}
+      },
+      "id": "7d3d94aa-0d2c-5d11-a4b8-55b9312e9968",
+      "name": "Email agency digest",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [
+        2360,
+        -360
+      ],
+      "credentials": {
+        "smtp": {
+          "id": "REPLACE_WITH_YOUR_SMTP_CREDENTIAL_ID",
+          "name": "SMTP account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "9fa9d304-3072-5a28-aff7-a95c20efa869",
+      "name": "Agency run finished",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        2620,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule\nRuns every Monday. Use **Run manually (test)** to try it once before activating.",
+        "height": 300,
+        "width": 250,
+        "color": 7
+      },
+      "id": "c401baf7-5f82-5c60-ad68-b039fb6ba6f8",
+      "name": "Section: schedule",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -20,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Agency settings & client list\nAgency defaults live in **Config**. The **Clients** sheet holds one row per client; only rows with `active` = yes are processed.",
+        "height": 300,
+        "width": 520,
+        "color": 7
+      },
+      "id": "c6a52cbb-0335-562b-ac4e-d9cada5bf219",
+      "name": "Section: config & clients",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        260,
+        -330
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Client loop & rotation\nProcesses one client at a time. Each client has its own city × category queue; exhausted pairs are skipped so the client does not pay for 0 new leads.",
+        "height": 200,
+        "width": 520,
+        "color": 7
+      },
+      "id": "66b190c0-b754-5db3-ae94-28eb9574dc32",
+      "name": "Section: loop",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        420
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. B2B leads per client\nRuns Verified B2B Leads for the chosen pair, capped by the client cap, keeps MX-verified new domains for this client and appends them to the client tab.",
+        "height": 200,
+        "width": 780,
+        "color": 7
+      },
+      "id": "a232d3ab-2c04-5eb8-a5d1-17f08fc879d2",
+      "name": "Section: b2b",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1820,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 5. Hiring signals per client\nOptional: runs LinkedIn Jobs for the client keywords, drops agencies and closed jobs, ranks companies and appends them to the client hiring tab.",
+        "height": 200,
+        "width": 780,
+        "color": 7
+      },
+      "id": "6bce1415-1af4-5cb8-aca0-4b54ca05f54e",
+      "name": "Section: linkedin",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3120,
+        -160
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 6. Client summary\nBuilds the client summary and sends it to the client Slack channel or email when set, otherwise to the agency defaults. Then continues with the next client.",
+        "height": 200,
+        "width": 1040,
+        "color": 7
+      },
+      "id": "356dde0a-b11b-50dc-af5e-425591d7be70",
+      "name": "Section: client report",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4420,
+        400
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 7. Agency digest\nAfter the last client, one master digest lists every client, new leads, hiring companies and estimated spend, sent to the agency Slack channel and email if configured.",
+        "height": 220,
+        "width": 1560,
+        "color": 7
+      },
+      "id": "215e1721-173d-5a94-ad6c-1a0986159013",
+      "name": "Section: agency digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -560
+      ]
+    },
+    {
+      "parameters": {
+        "content": "**Replace before running:** Google Sheet ID (Read Clients sheet and `resultsSpreadsheetId` in Config), Slack channel IDs and email addresses.\n**Clients tab headers:** client_id, client_name, active, target_category, target_cities, hiring_keywords, location, max_charge_usd, sheet_id_or_tab, slack_channel, report_email.\n**B2B leads tab headers:** client_id, client_name, companyName, email, emailType, verificationStatus, spf, dmarc, otherVerifiedEmails, website, domain, phone, address, linkedin, businessCategory, city, companiesHouseNumber, companiesHouseStatus, directors, emailSourceUrl, foundAt, searchPair.\n**Hiring signals tab headers:** client_id, client_name, weekOf, rank, company, companyUrl, industries, newOpenings, targetRoles, seniorOpenings, hiringScore, locations, latestPosted, jobTitles, jobUrls.\n`sheet_id_or_tab`: a tab name in the results spreadsheet (hiring rows go to \"<tab> hiring\"), a spreadsheet ID, or empty for the default tabs.",
+        "height": 300,
+        "width": 1300,
+        "color": 3
+      },
+      "id": "27895549-fb5c-5e69-aa46-d5cc1e4b44be",
+      "name": "Warning: destinations",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4180,
+        -560
+      ]
+    }
+  ],
+  "connections": {
+    "Every Monday 07:00": {
+      "main": [
+        [
+          {
+            "node": "Config: agency defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run manually (test)": {
+      "main": [
+        [
+          {
+            "node": "Config: agency defaults",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config: agency defaults": {
+      "main": [
+        [
+          {
+            "node": "Read Clients sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Clients sheet": {
+      "main": [
+        [
+          {
+            "node": "Keep active clients & start run ledger",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Keep active clients & start run ledger": {
+      "main": [
+        [
+          {
+            "node": "Loop over clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop over clients": {
+      "main": [
+        [
+          {
+            "node": "Build agency master digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pick next city x category pair for client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pick next city x category pair for client": {
+      "main": [
+        [
+          {
+            "node": "Run B2B leads for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run B2B leads for client?": {
+      "main": [
+        [
+          {
+            "node": "Find verified B2B leads for client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip B2B for this client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find verified B2B leads for client": {
+      "main": [
+        [
+          {
+            "node": "Filter client B2B leads & update rotation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Filter client B2B leads & update rotation": {
+      "main": [
+        [
+          {
+            "node": "Any new B2B leads for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip B2B for this client": {
+      "main": [
+        [
+          {
+            "node": "Any new B2B leads for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new B2B leads for client?": {
+      "main": [
+        [
+          {
+            "node": "Append client B2B leads to client tab",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Run LinkedIn hiring signals for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append client B2B leads to client tab": {
+      "main": [
+        [
+          {
+            "node": "Run LinkedIn hiring signals for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run LinkedIn hiring signals for client?": {
+      "main": [
+        [
+          {
+            "node": "Search LinkedIn jobs for client",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Skip LinkedIn for this client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search LinkedIn jobs for client": {
+      "main": [
+        [
+          {
+            "node": "Rank client hiring companies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rank client hiring companies": {
+      "main": [
+        [
+          {
+            "node": "Any new hiring companies for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip LinkedIn for this client": {
+      "main": [
+        [
+          {
+            "node": "Any new hiring companies for client?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Any new hiring companies for client?": {
+      "main": [
+        [
+          {
+            "node": "Append client hiring companies to client tab",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Build client summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append client hiring companies to client tab": {
+      "main": [
+        [
+          {
+            "node": "Build client summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build client summary": {
+      "main": [
+        [
+          {
+            "node": "Send client summary to Slack?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send client summary to Slack?": {
+      "main": [
+        [
+          {
+            "node": "Post client summary to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email client summary?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post client summary to Slack": {
+      "main": [
+        [
+          {
+            "node": "Email client summary?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email client summary?": {
+      "main": [
+        [
+          {
+            "node": "Email client summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Loop over clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email client summary": {
+      "main": [
+        [
+          {
+            "node": "Loop over clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build agency master digest": {
+      "main": [
+        [
+          {
+            "node": "Agency Slack digest configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agency Slack digest configured?": {
+      "main": [
+        [
+          {
+            "node": "Post agency digest to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agency email digest configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post agency digest to Slack": {
+      "main": [
+        [
+          {
+            "node": "Agency email digest configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agency email digest configured?": {
+      "main": [
+        [
+          {
+            "node": "Email agency digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agency run finished",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email agency digest": {
+      "main": [
+        [
+          {
+            "node": "Agency run finished",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "Europe/London"
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": false
+  }
+}

@@ -118,11 +118,12 @@ Import via *Scenarios > Create a new scenario > ... > Import Blueprint*, then pi
 | [`workflows/make-tested/04-tiktok-influencer-weekly-vetting.make.blueprint.json`](workflows/make-tested/04-tiktok-influencer-weekly-vetting.make.blueprint.json) | [tiktok-profile-scraper](https://apify.com/mersey-data/tiktok-profile-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
 | [`workflows/make-tested/05-telegram-daily-brand-competitor-monitor.make.blueprint.json`](workflows/make-tested/05-telegram-daily-brand-competitor-monitor.make.blueprint.json) | [telegram-channel-scraper](https://apify.com/mersey-data/telegram-channel-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
 
-### n8n template
+### n8n templates
 
 | Workflow | Actor |
 | --- | --- |
 | [`workflows/n8n-tested/01-verified-b2b-leads-weekly-prospecting.json`](workflows/n8n-tested/01-verified-b2b-leads-weekly-prospecting.json) | [verified-b2b-leads](https://apify.com/mersey-data/verified-b2b-leads?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
+| [`workflows/n8n-tested/06-agency-multi-client-b2b-sales-pipeline.json`](workflows/n8n-tested/06-agency-multi-client-b2b-sales-pipeline.json) | [verified-b2b-leads](https://apify.com/mersey-data/verified-b2b-leads?utm_source=github&utm_medium=readme&utm_campaign=apify_examples), [linkedin-jobs-scraper](https://apify.com/mersey-data/linkedin-jobs-scraper?utm_source=github&utm_medium=readme&utm_campaign=apify_examples) |
 
 ### Agency workflows: only new LinkedIn jobs
 
@@ -143,7 +144,7 @@ Import via *Scenarios > Create a new scenario > ... > Import Blueprint*, then pi
 - [`mcp/`](mcp/) – MCP setup for AI agents
 - [`samples/`](samples/) – real dataset rows from test runs, so you can see every output field
 - [`only-new-results/`](only-new-results/) – curl, Python and JavaScript examples with `onlyNewResults`
-- [`workflows/`](workflows/) – tested Make blueprints, the n8n prospecting template and agency workflows
+- [`workflows/`](workflows/) – tested Make blueprints, the n8n templates and agency workflows
 
 ## n8n workflows
 
